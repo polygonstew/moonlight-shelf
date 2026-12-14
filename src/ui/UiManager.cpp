@@ -697,6 +697,10 @@ void UiManager::beginStreamSession(uint64_t nowMs, bool statsEnabledForSession) 
     if (!m_impl) {
         return;
     }
+    // Count a play only once the stream is really up.
+    m_impl->library.recordLaunch(m_impl->appListView.hostKey,
+                                 m_impl->selectedAppId);
+    m_impl->library.save(kLibraryPath);
     m_impl->streamSessionActive = true;
     // The exit hint countdown is NOT started here. It is armed by
     // startStreamHintTimer() once the first decoded video frame is presented,
@@ -2217,9 +2221,6 @@ void UiManager::processInput(const UiInput& input) {
         if (input.acceptPressed &&
             m_impl->selectedAppIndex >= 0 &&
             m_impl->selectedAppIndex < itemCount) {
-            m_impl->library.recordLaunch(m_impl->appListView.hostKey,
-                                         m_impl->selectedAppId);
-            m_impl->library.save(kLibraryPath);
             m_impl->pendingIntent = UiIntent(
                 UiIntentType::ActivateApplication,
                 m_impl->appListView.hostId,

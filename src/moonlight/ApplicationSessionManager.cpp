@@ -60,9 +60,12 @@
 // Diagnostics helper (minimal; consistent with other modules)
 // ---------------------------------------------------------------------------
 
+#include "StreamLog.h"
+
 static void almDiagPrint(const char* msg) {
     printf("%s\n", msg);
     fflush(stdout);
+    ml::appendStreamLog(msg);
 }
 
 // ---------------------------------------------------------------------------

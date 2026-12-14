@@ -1,3 +1,7 @@
+Moonlight Shelf V1.01 - 2026-12-14
+	Launch and stream messages are saved to /data/moonlight-shelf/stream.log
+	Play counts and Recent only count streams that actually connected
+
 Moonlight Shelf V1.00 - 2026-12-14
 	Forked from Moonlight MP V3.42
 	New Shelf library: large box art panel, play counts, running state
