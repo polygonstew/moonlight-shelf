@@ -14,6 +14,6 @@ if (-not $img) {
 }
 
 # Run make inside Docker container
-Write-Host "Compiling Moonlight MP PS4 inside Docker..."
+Write-Host "Compiling Moonlight Shelf PS4 inside Docker..."
 docker run --rm -v "${PWD}:/workspace" -w /workspace $ImageName make all
 

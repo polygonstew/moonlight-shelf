@@ -1175,6 +1175,21 @@ bool InputManager::isSquareJustPressed() const {
                          ORBIS_PAD_BUTTON_SQUARE);
 }
 
+bool InputManager::isL1JustPressed() const {
+    return isJustPressed(m_impl->currentButtons, m_impl->previousButtons,
+                         ORBIS_PAD_BUTTON_L1);
+}
+
+bool InputManager::isR1JustPressed() const {
+    return isJustPressed(m_impl->currentButtons, m_impl->previousButtons,
+                         ORBIS_PAD_BUTTON_R1);
+}
+
+bool InputManager::isL3JustPressed() const {
+    return isJustPressed(m_impl->currentButtons, m_impl->previousButtons,
+                         ORBIS_PAD_BUTTON_L3);
+}
+
 bool InputManager::isTouchpadJustPressed() const {
     return isJustPressed(m_impl->currentButtons, m_impl->previousButtons,
                          ORBIS_PAD_BUTTON_TOUCH_PAD);

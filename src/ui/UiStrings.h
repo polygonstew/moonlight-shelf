@@ -110,7 +110,7 @@ constexpr const char* kHelp = "Help";
 constexpr const char* kClose = "Back";
 /// Reset Moonlight (legend action / modal title). Used by the Help screen
 /// bottom legend (Triangle button) and the Reset Moonlight confirmation modal.
-constexpr const char* kResetMoonlight = "Reset Moonlight MP";
+constexpr const char* kResetMoonlight = "Reset Moonlight Shelf";
 /// Reset Moonlight warning (modal message line 1). Used by the Reset Moonlight
 /// confirmation modal.
 constexpr const char* kResetMoonlightWarning = "All settings and pairings will be lost when resetting.";
@@ -169,9 +169,9 @@ constexpr const char* kPlanned = "Planned";
 
 // --- Settings footer --------------------------------------------------------
 /// App name (Settings footer). Used by the Settings panel footer.
-constexpr const char* kAppName = "Moonlight MP for PlayStation 4";
+constexpr const char* kAppName = "Moonlight Shelf for PlayStation 4";
 /// Version label (Settings footer). Used by the Settings panel footer.
-constexpr const char* kVersionLabel = "github.com/natkokrasevac";
+constexpr const char* kVersionLabel = "github.com/polygonstew";
 /// Version number (Settings footer). Used by the Settings panel footer.
 constexpr const char* kVersionNumber = "3.42";
 
@@ -208,7 +208,7 @@ constexpr const char* kUpdateDownloadedManualMsg = "Update downloaded to /data/p
 constexpr const char* kUpdateFailedTitle = "Update Failed";
 constexpr const char* kUpdateFailedMsg = "Could not check or download update.\nPlease check your network connection.";
 constexpr const char* kUpdateUpToDateTitle = "Up to Date";
-constexpr const char* kUpdateUpToDateMsg = "You are running the latest version of Moonlight MP.";
+constexpr const char* kUpdateUpToDateMsg = "You are running the latest version of Moonlight Shelf.";
 constexpr const char* kCheckForUpdates = "Check for Updates";
 
 } // namespace UiStrings

@@ -283,6 +283,11 @@ struct UiManager::Impl {
     bool streamConnectionPoor = false;
 
     // --- App List selection -------------------------------------------------
+    ml::GameLibrary library;
+    ml::LibraryTab libraryTab = ml::LibraryTab::All;
+    ml::LibrarySort librarySort = ml::LibrarySort::HostOrder;
+    std::vector<ml::ApplicationInfo> allApps; ///< Unfiltered; appListView holds the visible ones.
+    void rebuildAppView();
     ml::ApplicationId selectedAppId = 0;   ///< Stable selection (0 = none).
     int               selectedAppIndex = -1;  ///< Derived index into appListView.applications (-1 = none).
 
@@ -411,7 +416,26 @@ UiManager::~UiManager() {
 // Initialization
 // ---------------------------------------------------------------------------
 
+static const char* const kLibraryPath = "/data/moonlight-shelf/library.txt";
+
+void UiManager::Impl::rebuildAppView() {
+    appListView.applications = library.view(appListView.hostKey, allApps,
+                                            libraryTab, librarySort);
+    selectedAppIndex = -1;
+    for (size_t i = 0; i < appListView.applications.size(); ++i) {
+        if (appListView.applications[i].id == selectedAppId) {
+            selectedAppIndex = static_cast<int>(i);
+            break;
+        }
+    }
+    if (selectedAppIndex < 0 && !appListView.applications.empty()) {
+        selectedAppIndex = 0;
+        selectedAppId = appListView.applications[0].id;
+    }
+}
+
 UiResult UiManager::initialize() {
+    m_impl->library.load(kLibraryPath);
     if (m_impl->initialized) {
         return UiResult(UiResultCategory::AlreadyInitialized);
     }
@@ -580,21 +604,8 @@ void UiManager::setApplicationListView(const ApplicationListView& view) {
     }
 
     m_impl->appListView = view;
-
-    // Recompute the derived selection index from the stable selectedAppId.
-    m_impl->selectedAppIndex = -1;
-    for (size_t i = 0; i < m_impl->appListView.applications.size(); ++i) {
-        if (m_impl->appListView.applications[i].id == m_impl->selectedAppId) {
-            m_impl->selectedAppIndex = static_cast<int>(i);
-            break;
-        }
-    }
-
-    // If there is no current selection and apps exist, select the first.
-    if (m_impl->selectedAppId == 0 && !m_impl->appListView.applications.empty()) {
-        m_impl->selectedAppId = m_impl->appListView.applications[0].id;
-        m_impl->selectedAppIndex = 0;
-    }
+    m_impl->allApps = view.applications;
+    m_impl->rebuildAppView();
 
     // Do NOT change the screen while a stream presentation screen is active.
     // During streaming, serverinfo updates for the App List host call
@@ -826,7 +837,7 @@ void UiManager::showUpdateAvailableModal(const std::string& latestVersion, uint6
     m_impl->updateTitle = UiStrings::kUpdateAvailableTitle;
     char msg[256];
     char msg2[256];
-    snprintf(msg, sizeof(msg), "A new version (%s) of Moonlight MP is available.", latestVersion.c_str());
+    snprintf(msg, sizeof(msg), "A new version (%s) of Moonlight Shelf is available.", latestVersion.c_str());
     if (pkgSize > 0) {
         float mb = static_cast<float>(pkgSize) / (1024.0f * 1024.0f);
         snprintf(msg2, sizeof(msg2), "Current: v%s  |  Download size: %.1f MB", UiStrings::kVersionNumber, mb);
@@ -1203,11 +1214,25 @@ bool UiManager::buildAppListRenderState(AppListRenderState& out) const {
     state.crossIsAccept = m_impl->crossIsAccept;
     state.connectedControllersMask = m_impl->connectedControllersMask;
 
+    state.library.tab = m_impl->libraryTab;
+    state.library.sort = m_impl->librarySort;
+    state.library.total = static_cast<int>(m_impl->allApps.size());
+    for (const auto& app : m_impl->allApps) {
+        const ml::GameStats g = m_impl->library.stats(m_impl->appListView.hostKey, app.id);
+        state.library.favorites += g.favorite ? 1 : 0;
+        state.library.recent += g.lastPlayed ? 1 : 0;
+    }
+
     state.cards.reserve(m_impl->appListView.applications.size());
     for (size_t i = 0; i < m_impl->appListView.applications.size(); ++i) {
         const ml::ApplicationInfo& app = m_impl->appListView.applications[i];
         AppListCardRenderData card;
         card.id = app.id;
+        {
+            const ml::GameStats g = m_impl->library.stats(m_impl->appListView.hostKey, app.id);
+            card.favorite = g.favorite;
+            card.playCount = g.playCount;
+        }
         card.title = app.name;
         card.running = app.running;
         card.connecting = app.connecting;
@@ -1245,11 +1270,25 @@ bool UiManager::buildAppGridRenderState(AppGridRenderState& out) const {
     state.crossIsAccept = m_impl->crossIsAccept;
     state.connectedControllersMask = m_impl->connectedControllersMask;
 
+    state.library.tab = m_impl->libraryTab;
+    state.library.sort = m_impl->librarySort;
+    state.library.total = static_cast<int>(m_impl->allApps.size());
+    for (const auto& app : m_impl->allApps) {
+        const ml::GameStats g = m_impl->library.stats(m_impl->appListView.hostKey, app.id);
+        state.library.favorites += g.favorite ? 1 : 0;
+        state.library.recent += g.lastPlayed ? 1 : 0;
+    }
+
     state.cards.reserve(m_impl->appListView.applications.size());
     for (size_t i = 0; i < m_impl->appListView.applications.size(); ++i) {
         const ml::ApplicationInfo& app = m_impl->appListView.applications[i];
         AppGridCardRenderState card;
         card.id = app.id;
+        {
+            const ml::GameStats g = m_impl->library.stats(m_impl->appListView.hostKey, app.id);
+            card.favorite = g.favorite;
+            card.playCount = g.playCount;
+        }
         card.title = app.name;
         card.running = app.running;
         card.connecting = app.connecting;
@@ -2079,9 +2118,29 @@ void UiManager::processInput(const UiInput& input) {
             return;
         }
 
+        // L1/R1 switch tabs and L3 cycles the sort, even when a tab is empty.
+        if (input.l1Pressed || input.r1Pressed || input.l3Pressed) {
+            if (input.l3Pressed) {
+                m_impl->librarySort = static_cast<ml::LibrarySort>(
+                    (static_cast<int>(m_impl->librarySort) + 1) % 3);
+            } else {
+                m_impl->libraryTab = static_cast<ml::LibraryTab>(
+                    (static_cast<int>(m_impl->libraryTab) + (input.r1Pressed ? 1 : 2)) % 3);
+            }
+            m_impl->rebuildAppView();
+            m_impl->pendingSoundIntent = UiSoundIntent::Cursor;
+            return;
+        }
+
         const int itemCount = static_cast<int>(m_impl->appListView.applications.size());
 
         if (itemCount <= 0) {
+            if (input.optionsPressed) {
+                m_impl->settingsOverlayOpen = true;
+                m_impl->settingsSelectedRow = 0;
+                m_impl->pendingIntent = UiIntent(UiIntentType::OpenSettings);
+                m_impl->pendingSoundIntent = UiSoundIntent::SettingsOpen;
+            }
             if (input.backPressed) {
                 m_impl->pendingIntent = UiIntent(UiIntentType::Back);
                 m_impl->pendingSoundIntent = UiSoundIntent::Back;
@@ -2135,9 +2194,32 @@ void UiManager::processInput(const UiInput& input) {
             m_impl->pendingSoundIntent = UiSoundIntent::Cursor;
         }
 
+        // Square marks or unmarks a favorite.
+        if (input.squarePressed &&
+            m_impl->selectedAppIndex >= 0 &&
+            m_impl->selectedAppIndex < itemCount) {
+            const int index = m_impl->selectedAppIndex;
+            m_impl->library.toggleFavorite(m_impl->appListView.hostKey,
+                                           m_impl->selectedAppId);
+            m_impl->library.save(kLibraryPath);
+            m_impl->rebuildAppView();
+            // Unfavoriting inside the Favorites tab: stay near the same spot.
+            const int count = static_cast<int>(m_impl->appListView.applications.size());
+            if (m_impl->libraryTab == ml::LibraryTab::Favorites && count > 0) {
+                m_impl->selectedAppIndex = index < count ? index : count - 1;
+                m_impl->selectedAppId =
+                    m_impl->appListView.applications[m_impl->selectedAppIndex].id;
+            }
+            m_impl->pendingSoundIntent = UiSoundIntent::Accept;
+            return;
+        }
+
         if (input.acceptPressed &&
             m_impl->selectedAppIndex >= 0 &&
             m_impl->selectedAppIndex < itemCount) {
+            m_impl->library.recordLaunch(m_impl->appListView.hostKey,
+                                         m_impl->selectedAppId);
+            m_impl->library.save(kLibraryPath);
             m_impl->pendingIntent = UiIntent(
                 UiIntentType::ActivateApplication,
                 m_impl->appListView.hostId,

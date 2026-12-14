@@ -174,11 +174,11 @@ bool AppGridRenderer::isInitialized() const {
 AppGridRenderer::Viewport AppGridRenderer::gridViewport() const {
     // The grid viewport spans the screen from the theme card-left X to the
     // right edge, and between the top bar and the bottom legend with 48px margin.
-    const float screenX = UiTheme::kTitleTextX;
-    const float screenY = UiTheme::kTopBarHeight + 48.0f;
-    const float screenW = 1920.0f - UiTheme::kTitleTextX;
+    const float screenX = 590.0f; // right of the detail panel
+    const float screenY = UiTheme::kTopBarHeight + 30.0f;
+    const float screenW = 1920.0f - screenX - 24.0f;
     const float screenH = 1080.0f - UiTheme::kTopBarHeight -
-                          UiTheme::kBottomLegendHeight - 48.0f;
+                          UiTheme::kBottomLegendHeight - 30.0f;
 
     Viewport v;
     v.x = screenX;
@@ -300,7 +300,11 @@ void AppGridRenderer::renderFull(const AppGridRenderState& state,
     drawBackground(comp, m_bgImg);
 
     // The grid is clipped to the scrollable grid viewport.
-    const ps4::Rect gv = gridViewportBounds();
+    ps4::Rect gv = gridViewportBounds();
+    gv.x -= 4;
+    gv.y -= 4;
+    gv.w += 8;
+    gv.h += 4;
     if (comp.pushClip(gv)) {
         for (int i = 0; i < static_cast<int>(state.cards.size()); ++i) {
             drawCard(state.cards[i], i, state, comp);
@@ -311,6 +315,7 @@ void AppGridRenderer::renderFull(const AppGridRenderState& state,
     // Top bar and bottom legend are drawn after the card grid, ensuring that
     // any cards scrolling behind them are completely occluded by the bar backing.
     drawTopBar(state, comp);
+    drawDetail(state, comp);
     drawLegend(state, comp);
     drawSeparators(comp);
 }
@@ -336,24 +341,21 @@ void AppGridRenderer::drawTopBar(const AppGridRenderState& state,
 
     // Title "Applications <host>" in Title face, positioned at the theme title
     // X and at the theme title Y (relative to the top bar viewport top).
-    char titleBuf[256];
-    if (!state.hostName.empty()) {
-        snprintf(titleBuf, sizeof(titleBuf), "Applications %s",
-                 state.hostName.c_str());
-    } else {
-        snprintf(titleBuf, sizeof(titleBuf), "Applications");
-    }
+    const std::string titleBuf = truncateTextWithEllipsis(
+        *m_fonts, ps4::FontRasterizer::FontFace::Title,
+        state.hostName.empty() ? "Library" : state.hostName.c_str(), 640.0f);
 
     float baselineY = 0.0f, lineHeight = 0.0f;
     m_fonts->getHorizontalLayout(ps4::FontRasterizer::FontFace::Title,
                                  baselineY, lineHeight);
     const float topBarTop = 0.0f;   // top of screen
     const float titleBaseline = topBarTop + UiTheme::kTitleTextY;
-    comp.drawText(ps4::FontRasterizer::FontFace::Title, titleBuf,
+    comp.drawText(ps4::FontRasterizer::FontFace::Title, titleBuf.c_str(),
                   UiTheme::kTitleTextX, titleBaseline,
                   UiTheme::kTextR, UiTheme::kTextG, UiTheme::kTextB);
 
     drawControllerIndicators(comp, m_controllerImg, state.connectedControllersMask);
+    drawLibraryTabs(comp, *m_fonts, state.library);
 }
 
 // ---------------------------------------------------------------------------
@@ -462,6 +464,72 @@ void AppGridRenderer::drawCard(const AppGridCardRenderState& card, int index,
     // Card outline (focus treatment) drawn LAST so it is the top-most item and
     // is never covered by the artwork or text content.
     drawCardOutline(comp, ix, iy, iw, ih, isSelected);
+
+    if (card.favorite) {
+        comp.fillRect(ix + iw - 50, iy + 8, 42, 42, 0, 0, 0, 180);
+        drawFavoriteStar(comp, left + cardWidth() - 29.0f, top + 30.0f, 17.0f);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Detail panel: large box art and facts about the focused game
+// ---------------------------------------------------------------------------
+
+void AppGridRenderer::drawDetail(const AppGridRenderState& state,
+                                 ps4::UiCompositor& comp) {
+    if (!m_fonts) {
+        return;
+    }
+    const auto regular = ps4::FontRasterizer::FontFace::Regular;
+    const float x = UiTheme::kTitleTextX;
+    const int ix = static_cast<int>(x);
+    const int artW = 420, artH = 560, artY = 165;
+
+    if (state.selectedIndex < 0 ||
+        state.selectedIndex >= static_cast<int>(state.cards.size())) {
+        const char* empty = "Loading games...";
+        if (state.library.total > 0) {
+            empty = state.library.tab == ml::LibraryTab::Favorites
+                        ? "No favorites yet."
+                        : "Nothing played yet.";
+        }
+        comp.drawText(regular, empty, x, 260.0f, UiTheme::kTextR,
+                      UiTheme::kTextG, UiTheme::kTextB);
+        return;
+    }
+    const AppGridCardRenderState& card = state.cards[state.selectedIndex];
+
+    comp.fillRect(ix - 8, artY - 8, artW + 16, artH + 16, 0, 0, 0, 120);
+    comp.fillRect(ix, artY, artW, artH, 20, 26, 38, 255);
+    if (card.artwork != nullptr) {
+        drawAspectCoverImage(comp, *card.artwork, ix, artY, artW, artH);
+    } else {
+        drawAspectCoverImage(comp, m_appImg, ix, artY, artW, artH);
+    }
+
+    const std::string name = truncateTextWithEllipsis(
+        *m_fonts, ps4::FontRasterizer::FontFace::Title, card.title.c_str(),
+        static_cast<float>(artW));
+    comp.drawText(ps4::FontRasterizer::FontFace::Title, name.c_str(), x, 800.0f,
+                  UiTheme::kTextR, UiTheme::kTextG, UiTheme::kTextB);
+
+    char played[48];
+    if (card.playCount == 0) {
+        snprintf(played, sizeof(played), "Not played yet");
+    } else {
+        snprintf(played, sizeof(played), "Played %u %s",
+                 static_cast<unsigned>(card.playCount),
+                 card.playCount == 1 ? "time" : "times");
+    }
+    comp.drawText(regular, played, x, 852.0f, 200, 215, 240);
+
+    if (card.running) {
+        comp.fillRect(ix, 884, 14, 14, 90, 230, 130, 255);
+        comp.drawText(regular, "Running on your PC", x + 28.0f, 901.0f, 200, 255, 215);
+    } else if (card.favorite) {
+        drawFavoriteStar(comp, x + 10.0f, 891.0f, 12.0f);
+        comp.drawText(regular, "Favorite", x + 32.0f, 901.0f, 255, 220, 130);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -491,7 +559,7 @@ void AppGridRenderer::drawLegend(const AppGridRenderState& state,
         state.selectedIndex >= 0 &&
         state.selectedIndex < static_cast<int>(state.cards.size()) &&
         state.cards[state.selectedIndex].running;
-    LegendEntry entries[4];
+    LegendEntry entries[6];
     int entryCount = 0;
     entries[entryCount++] = {
         acceptIcon(state.crossIsAccept),
@@ -503,6 +571,15 @@ void AppGridRenderer::drawLegend(const AppGridRenderState& state,
         state.cards[state.selectedIndex].running) {
         entries[entryCount++] = {UiAtlasIcon::Triangle, UiStrings::kQuitApp};
     }
+    entries[entryCount++] = {
+        UiAtlasIcon::Square,
+        state.selectedIndex >= 0 &&
+                state.selectedIndex < static_cast<int>(state.cards.size()) &&
+                state.cards[state.selectedIndex].favorite
+            ? "Unfavorite"
+            : "Favorite"
+    };
+    entries[entryCount++] = {UiAtlasIcon::L3, sortLabel(state.library.sort)};
     entries[entryCount++] = {backIcon(state.crossIsAccept), UiStrings::kBackToHosts};
     entries[entryCount++] = {UiAtlasIcon::Options, UiStrings::kSettings};
 

@@ -1,3 +1,9 @@
+Moonlight Shelf V1.00 - 2026-12-14
+	Forked from Moonlight MP V3.42
+	New Shelf library: large box art panel, play counts, running state
+	Favorites, Recently played tab, and sort by name or most played
+	Own title ID and storage; imports Moonlight MP pairings
+
 V3.42 - 2026-11-28
 	Raise libSceHttp response header limit to 32 KiB and expand HTTP/SSL pools to handle GitHub's large 302 redirect headers
 	Implement manual multi-hop HTTP redirect following (301/302/303/307/308) in HttpClient::performDownload for cross-host GitHub CDN downloads

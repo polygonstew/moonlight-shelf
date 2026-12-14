@@ -674,7 +674,7 @@ bool PairingStore::initialize() {
 
     // Check if Moonlight MP already has an identity or trusted hosts.
     // If neither exists, perform a one-time atomic import from legacy
-    // Moonlight DX (/data/moonlight) so existing pairings and settings carry
+    // Moonlight MP (/data/moonlight-mp) so existing pairings and settings carry
     // over seamlessly without re-pairing or clobbering existing MP files.
     auto fileExists = [](const char* path) -> bool {
         FILE* f = fopen(path, "rb");
@@ -685,7 +685,7 @@ bool PairingStore::initialize() {
 
     if (!fileExists(kIdentityFilePath) && !fileExists(kTrustedHostsFilePath) &&
         fileExists(ml::storage::kLegacyIdentityFilePath)) {
-        psDiagPrint("[pairingstore] legacy Moonlight DX storage detected; importing to Moonlight MP...");
+        psDiagPrint("[pairingstore] Moonlight MP storage detected; importing...");
 
         auto copyFileAtomicIfMissing = [&fileExists](const char* src, const char* dst) -> bool {
             if (fileExists(dst)) {
@@ -734,7 +734,7 @@ bool PairingStore::initialize() {
 
         char msg[256];
         snprintf(msg, sizeof(msg),
-                 "[pairingstore] legacy DX import complete: identity=%s, hosts=%s, settings=%s",
+                 "[pairingstore] Moonlight MP import complete: identity=%s, hosts=%s, settings=%s",
                  idOk ? "OK" : "SKIP/ERR",
                  hostsOk ? "OK" : "SKIP/ERR",
                  settingsOk ? "OK" : "SKIP/ERR");

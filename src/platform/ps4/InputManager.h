@@ -302,6 +302,9 @@ public:
     /// Square just pressed (context-sensitive action; opens Add Host from the
     /// Host List).
     bool isSquareJustPressed() const;
+    bool isL1JustPressed() const;
+    bool isR1JustPressed() const;
+    bool isL3JustPressed() const;
 
     /// Touchpad click just pressed (opens the Help screen from the Host/App
     /// List).

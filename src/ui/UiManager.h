@@ -40,6 +40,7 @@
 #include "HostListRenderer.h"  // ui::HostListRenderState (CPU Host List render snapshot)
 #include "HostGridRenderer.h"  // ui::HostGridRenderState (CPU Host List Grid render snapshot)
 #include "AppListRenderer.h"   // ui::AppListRenderState (CPU App List render snapshot)
+#include "moonlight/GameLibrary.h"
 #include "AppGridRenderer.h"   // ui::AppGridRenderState (CPU App List Grid render snapshot)
 #include "PairingRenderer.h"   // ui::PairingRenderState (CPU Pairing render snapshot)
 #include "HelpRenderer.h"      // ui::HelpRenderState (CPU Help render snapshot)
@@ -139,6 +140,9 @@ struct UiInput {
     bool optionsPressed;
     bool squarePressed;
     bool touchpadPressed;
+    bool l1Pressed = false;
+    bool r1Pressed = false;
+    bool l3Pressed = false;
 
     UiInput()
         : upPressed(false), downPressed(false), leftPressed(false),
@@ -350,6 +354,7 @@ struct PairingViewState {
 struct ApplicationListView {
     ml::HostId hostId = 0;
     std::string hostName;
+    std::string hostKey; ///< Stable server ID; keys favorites and history.
     ml::ApplicationCatalogState state = ml::ApplicationCatalogState::Idle;
     std::vector<ml::ApplicationInfo> applications;
     std::string statusText;

@@ -305,6 +305,7 @@ void AppListRenderer::drawTopBar(const AppListRenderState& state,
                   UiTheme::kTextR, UiTheme::kTextG, UiTheme::kTextB);
 
     drawControllerIndicators(comp, m_controllerImg, state.connectedControllersMask);
+    drawLibraryTabs(comp, *m_fonts, state.library);
 }
 
 // ---------------------------------------------------------------------------

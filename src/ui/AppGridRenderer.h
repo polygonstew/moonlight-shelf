@@ -35,7 +35,8 @@
 #include "platform/ps4/UiCompositor.h"   // ps4::UiCompositor, ps4::CpuImage, ps4::Rect
 #include "platform/ps4/PngCpuDecode.h"   // ps4::CpuPngImage (runtime app artwork)
 #include "moonlight/ApplicationCatalog.h" // ml::ApplicationId
-#include "UiTheme.h"                     // ui::UiTheme::kBodyFontSize
+#include "UiTheme.h"
+#include "LibraryHeader.h"                     // ui::UiTheme::kBodyFontSize
 
 namespace ps4 {
 class FontRasterizer;
@@ -58,6 +59,8 @@ struct AppGridCardRenderState {
     std::string quitStatusText; ///< Quit-progress status text (when quitting).
     bool waitingToLaunch = false; ///< Waiting for a quit to complete before launching.
     bool selected = false;
+    bool favorite = false;
+    uint32_t playCount = 0;
     /// Pointer to the resolved runtime artwork for this app (owned by
     /// MoonlightApp's runtime artwork map). Null means use app_fallback.png.
     const ps4::CpuPngImage* artwork = nullptr;
@@ -70,6 +73,7 @@ struct AppGridRenderState {
     std::vector<AppGridCardRenderState> cards;
     int selectedIndex = -1;      ///< Index into `cards` (-1 = none).
     std::string hostName;        ///< Host context for the top bar.
+    LibraryHeaderState library;
     bool crossIsAccept = true;   ///< System Enter Button Assignment.
     uint8_t connectedControllersMask = 1; ///< Bitmask of connected controllers (bit 0 = P1, etc.).
 };
@@ -107,9 +111,9 @@ public:
     const ps4::CpuImage& atlasImage() const { return m_atlasImg; }
 
 private:
-    float cardWidth() const { return 300.0f; }
-    float cardHeight() const { return 340.0f; }
-    float spacingX() const { return 28.0f; }
+    float cardWidth() const { return 236.0f; }
+    float cardHeight() const { return 315.0f; }
+    float spacingX() const { return 24.0f; }
     float spacingY() const { return 24.0f; }
     float baseFontSize() const { return UiTheme::kBodyFontSize; }
 
@@ -123,6 +127,7 @@ private:
     void drawCard(const AppGridCardRenderState& card, int index,
                   const AppGridRenderState& state, ps4::UiCompositor& comp);
     void drawTopBar(const AppGridRenderState& state, ps4::UiCompositor& comp);
+    void drawDetail(const AppGridRenderState& state, ps4::UiCompositor& comp);
     void drawSeparators(ps4::UiCompositor& comp);
     void drawLegend(const AppGridRenderState& state, ps4::UiCompositor& comp);
 

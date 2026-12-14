@@ -17,7 +17,7 @@
 //
 // OpenOrbis Moonlight client — Auto-Update Subsystem
 //
-// Checks for new releases on GitHub (natkokrasevac/moonlight-mp-ps4), streams
+// Checks for new releases on GitHub (polygonstew/moonlight-shelf), streams
 // PKG assets directly to /data/pkg/, and initiates installation on PS4.
 //
 // Threading: Performs HTTP requests on background worker threads using POSIX

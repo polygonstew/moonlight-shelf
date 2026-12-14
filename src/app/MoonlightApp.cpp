@@ -1878,6 +1878,9 @@ void MoonlightApp::update(float deltaTime) {
             uiInput.optionsPressed = m_input->isOptionsJustPressed();
             uiInput.squarePressed = m_input->isSquareJustPressed();
             uiInput.touchpadPressed = m_input->isTouchpadJustPressed();
+            uiInput.l1Pressed = m_input->isL1JustPressed();
+            uiInput.r1Pressed = m_input->isR1JustPressed();
+            uiInput.l3Pressed = m_input->isL3JustPressed();
         }
         m_ui->processInput(uiInput);
     }
@@ -3864,9 +3867,9 @@ void MoonlightApp::handleDeleteHost(ml::HostId hostId) {
 ///   5. Clear the runtime host registry, runtime artwork, and catalog state.
 ///   6. Return the UI to the Host List.
 ///
-/// Only the targeted files/directories under /data/moonlight-mp/ are touched:
+/// Only the targeted files/directories under /data/moonlight-shelf/ are touched:
 /// trusted_hosts.bin, the artwork/ directory, identity.bin, and settings.ini.
-/// /data/ and /data/moonlight-mp/ themselves are left intact.
+/// /data/ and /data/moonlight-shelf/ themselves are left intact.
 void MoonlightApp::handleResetMoonlight() {
     diagPrint("[reset] persistent-storage reset requested");
 
@@ -3876,7 +3879,7 @@ void MoonlightApp::handleResetMoonlight() {
     }
 
     // --- 2. Delete the AppArtwork cache directory. --------------------------
-    // Only /data/moonlight-mp/artwork is removed; it is recreated automatically
+    // Only /data/moonlight-shelf/artwork is removed; it is recreated automatically
     // when new artwork is fetched.
     if (m_appArtworkManager) {
         m_appArtworkManager->clearAllCache();
@@ -4549,6 +4552,7 @@ void MoonlightApp::refreshAppListView() {
         const ml::Host* host = m_hostManager->findHost(m_catalogHostId);
         if (host != nullptr) {
             view.hostName = host->displayName;
+            view.hostKey = host->serverId;
         }
     }
     m_ui->setApplicationListView(view);
@@ -6528,6 +6532,18 @@ int MoonlightApp::appListDirtyRects(const ui::AppListRenderState& prev,
         }
     };
 
+    // --- Library change (tab, sort, favorite, reorder) ----------------------
+    bool libraryChanged = !(prev.library == cur.library) ||
+                          prev.cards.size() != cur.cards.size();
+    for (size_t i = 0; !libraryChanged && i < cur.cards.size(); ++i) {
+        libraryChanged = prev.cards[i].id != cur.cards[i].id ||
+                         prev.cards[i].favorite != cur.cards[i].favorite ||
+                         prev.cards[i].playCount != cur.cards[i].playCount;
+    }
+    if (libraryChanged) {
+        addRect(m_appListRenderer->cardAreaBounds());
+    }
+
     // --- Selection change ---------------------------------------------------
     if (prev.selectedIndex != cur.selectedIndex) {
         // In the PlayStation crossbar, the focused card is always anchored at
@@ -6600,6 +6616,18 @@ int MoonlightApp::appGridDirtyRects(const ui::AppGridRenderState& prev,
             out[count++] = r;
         }
     };
+
+    // --- Library change (tab, sort, favorite, reorder) ----------------------
+    bool libraryChanged = !(prev.library == cur.library) ||
+                          prev.cards.size() != cur.cards.size();
+    for (size_t i = 0; !libraryChanged && i < cur.cards.size(); ++i) {
+        libraryChanged = prev.cards[i].id != cur.cards[i].id ||
+                         prev.cards[i].favorite != cur.cards[i].favorite ||
+                         prev.cards[i].playCount != cur.cards[i].playCount;
+    }
+    if (libraryChanged) {
+        addRect(m_appGridRenderer->cardAreaBounds());
+    }
 
     // --- Selection movement ------------------------------------------------
     // In the grid, a selection move may also change the scroll offset (the

@@ -38,15 +38,15 @@ namespace ml {
 namespace {
 
 constexpr const char* kLatestReleaseUrl =
-    "https://api.github.com/repos/natkokrasevac/moonlight-mp-ps4/releases/latest";
+    "https://api.github.com/repos/polygonstew/moonlight-shelf/releases/latest";
 
 constexpr const char* kPkgDirGoldHen = "/data/pkg";
-constexpr const char* kPkgDirFallback = "/data/moonlight-mp";
+constexpr const char* kPkgDirFallback = "/data/moonlight-shelf";
 
 void diagPrint(const char* msg) {
     printf("%s\n", msg);
     fflush(stdout);
-    FILE* f = fopen("/data/moonlight-mp/update.log", "a");
+    FILE* f = fopen("/data/moonlight-shelf/update.log", "a");
     if (f) {
         fprintf(f, "%s\n", msg);
         fclose(f);
@@ -388,7 +388,7 @@ struct UpdateManager::Impl {
             return nullptr;
         }
 
-        // Determine destination path: prefer /data/pkg/ (GoldHEN default), fallback to /data/moonlight-mp/.
+        // Determine destination path: prefer /data/pkg/ (GoldHEN default), fallback to /data/moonlight-shelf/.
         // Probe writability with fopen() rather than access(), which can fail on PS4/OpenOrbis.
         mkdir("/data", 0777);
         std::string targetDir = kPkgDirGoldHen;
@@ -488,7 +488,7 @@ bool UpdateManager::initialize(HttpClient* httpClient) {
     }
     m_impl->httpClient = httpClient;
     m_impl->initialized = true;
-    if (FILE* f = fopen("/data/moonlight-mp/update.log", "w")) {
+    if (FILE* f = fopen("/data/moonlight-shelf/update.log", "w")) {
         fclose(f);
     }
     diagPrint("[update] UpdateManager initialized (shared HttpClient)");

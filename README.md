@@ -1,71 +1,33 @@
-# Moonlight MP for PlayStation 4
+# Moonlight Shelf for PlayStation 4
 
-**Moonlight MP** is an enhanced, open-source Moonlight Game Streaming client for jailbroken PlayStation 4 and PS4 Pro consoles. Built for local co-op and remote streaming, it brings **4-player multiplayer support**, **dual-motor rumble**, **dynamic light bar feedback**, **active controller indicators**, **DDNS/hostname manual pairing**, and **isolated side-by-side storage**.
+**Your PC game library, on your PS4, looking like a library.**
 
-> Developed and maintained by **[natko](https://github.com/natkokrasevac/moonlight-mp-ps4)**. Based on the original **Moonlight DX for PlayStation 4** by [Four Letter Workshop](https://fourletterworkshop.com/projects/moonlight_dx_for_playstation_4).
+Moonlight Shelf streams games from a PC running [Sunshine](https://github.com/LizardByte/Sunshine) to a jailbroken PS4, with a menu built around box art.
 
----
+![Library screen](docs/screenshots/library.png)
 
-## Features
+<sub>Rendered by the app's own UI code on a PC (`tools/preview/run.sh`) with made-up box art.</sub>
 
-### 🌟 New in Moonlight MP
+> **Status: early.** It builds, and the library logic is unit-tested, but this release has not yet been verified on a console. Bug reports are welcome.
 
-- **Multi-Controller & Local Co-Op (MP)**: Connect up to 4 DualShock 4 controllers simultaneously for local multiplayer gaming. Secondary controllers are detected dynamically as users or guest accounts sign in (`sceUserServiceGetLoginUserIdList`). Automatically provisions virtual controllers on the host based on connected local controllers and canonical `gcmap=0`.
-- **250 Hz High-Frequency Input & Motion Engine**: Runs input polling and motion sensor streaming on a dedicated background thread at a 4 ms cadence (250 Hz) for minimal latency and high-frequency gyroscope reports.
-- **Dual-Slot Touchpad Gestures & Smooth Scrolling**:
-  - **1-Finger Drag**: Smooth mouse cursor movement with float sub-pixel accumulators.
-  - **2-Finger Scroll**: Vertical and horizontal high-resolution scrolling (`LiSendHighResScrollEvent`).
-  - **Dual Clicks**: 1-finger click = Left Click, 2-finger click = Right Click (retaining `Cross` and `Circle` as clicks).
-- **Gyroscope & Accelerometer (IMU) Motion Passthrough**: Full 6-axis motion reporting (`vel` and `acell` converted to deg/s and m/s²) with dynamic Sunshine/Steam Input activation via `setMotionEventState`.
-- **DualShock 4 Touchpad & Split Mapping**: In normal gamepad mode, clicking the left half of the touchpad sends Select / Back (`BACK_FLAG`), while the right half sends the native PS4 touchpad button (`TOUCHPAD_FLAG`).
-- **Radial Analog Stick Deadzones**: Configurable radial scaling (0%, 5%, 8% default, 10%, 15%, 20%) in settings eliminates stick drift without step jumps.
-- **Host Face Button Swapping**: In-stream button swap (`Cross` ↔ `Circle`, `Square` ↔ `Triangle`) for Japanese/Nintendo button layouts without affecting PS4 UI navigation.
-- **Automatic Stream Reconnection & Health Feedback**: Automatically reconnects up to 3 times on unexpected connection drops, shows in-stream poor-connection warning banners, and displays live status on game cards.
-- **Live Controller HUD Indicators**: Real-time top-bar indicators show connected vs. standby controllers (1–4) across all menus with native DualShock 4 icons.
-- **Dual-Motor Force Feedback (Rumble)**: Hardware dual-motor vibration (`largeMotor` heavy rumble and `smallMotor` light rumble via `scePadSetVibration`) routed independently to each player slot.
-- **Dynamic In-Game RGB Light Bar Colors**: Real-time game-driven light bar illumination (`clSetControllerLED`), reverting cleanly to player slot colors (P1: **Blue**, P2: **Red**, P3: **Green**, P4: **Magenta**) in menus or on disconnect.
-- **Hostname & DDNS Support with Smart Port Parsing**: Add remote PCs using domain names/DDNS (e.g. `myhome.ddns.net`) alongside numeric IPv4. Automatically extracts inline ports (e.g. `hostname:port`) and resolves DNS dynamically upon stream connection.
-- **Independent Storage & Zero-Friction DX Import**: Moonlight MP maintains its own storage directory (`/data/moonlight-mp/`), allowing it to run alongside Moonlight DX without settings or pairing collisions. Automatically imports existing DX pairings on first launch so no re-pairing is needed.
-- **Stream Startup & IDR Recovery Fix**: Fixed black-screen hangs on stream startup with hosts or game engines that do not emit immediate IDR keyframes upon connection.
-- **Universal Stream Exit**: Press `Options + L3` on any connected controller to gracefully exit the stream back to the UI.
-- **Reproducible Docker Build**: Cross-compile the PS4 `.pkg` on Windows, Linux, or macOS with a single command (`.\build-docker.ps1`) without installing toolchains locally.
+## What Shelf adds
 
-### 🛡️ Inherited from Moonlight DX
+- **Big box art** for the focused game, with its title, play count and running state
+- **Favorites** (▢), marked with a star and kept in their own tab
+- **Recently played** tab, newest first
+- **Sorting** (L3): PC order, A-Z, or most played
+- Remembered per PC, stored on the console
+- The Shelf layout is the default; the classic crossbar is still in Settings
 
-- **PS4 Pro 4K & HEVC Support**: Hardware-accelerated H.265/HEVC decoding with a true 4K streaming pipeline on PS4 Pro.
-- **Full GPU Acceleration**: Hardware video decoding and GPU-accelerated UI rendering/compositing for low latency and cool console operation.
-- **Touchpad Mouse Emulation**: Touchpad on Controller 1 emulates mouse cursor navigation and clicks.
-- **Hardware Keyboard & Mouse**: Direct pass-through support for USB/Bluetooth keyboards and mice.
-- **PlayStation-Inspired UI**: Clean native interface with choice between classic Grid and PlayStation CrossBar views.
-- **mDNS Auto-Discovery**: Automatic discovery and pairing with local Sunshine and GeForce Experience hosts.
+## What it inherits
 
----
+Up to 4 controllers, rumble and light bar, motion and touchpad input, mouse and keyboard, HEVC and 4K on PS4 Pro, automatic PC discovery, and manual DDNS hosts. That work is by [natko (Moonlight MP)](https://github.com/natkokrasevac/moonlight-mp-ps4) and [Four Letter Workshop (Moonlight DX)](https://fourletterworkshop.com/projects/moonlight_dx_for_playstation_4), on top of [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c).
 
-## Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/host_list.png" alt="Moonlight MP Host List with Controller Indicators" width="800">
-  <br>
-  <em>Host List carousel with active controller HUD indicators (top right) and live online/offline host status.</em>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/add_host_ddns.png" alt="Add Host Manually with Hostname/DDNS toggle" width="800">
-  <br>
-  <em>Manual Host Add dialog featuring Hostname / DDNS mode and automatic inline port parsing.</em>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/app_grid.png" alt="Moonlight MP App and Game Grid" width="800">
-  <br>
-  <em>Application & Game catalog grid view with player connection status.</em>
-</p>
-
----
+Shelf installs alongside Moonlight MP (title ID `MLSH00001`) and imports its pairings on first launch.
 
 ## Installation
 
-1. Download the latest `moonlight-mp-ps4_*.pkg` from [Releases](https://github.com/natkokrasevac/moonlight-mp-ps4/releases).
+1. Download the latest `moonlight-shelf-ps4_*.pkg` from [Releases](https://github.com/polygonstew/moonlight-shelf/releases).
 2. Copy the `.pkg` file to the root of a USB flash drive formatted as **FAT32** or **exFAT**.
 3. Plug the drive into your PS4 and install via the **GoldHEN Package Installer**.
    *(Alternatively, upload via FTP to `/data/pkg/` on your console).*
@@ -100,8 +62,8 @@ Prerequisites:
 - Clang 18+, LLD, CMake >= 3.18
 
 ```bash
-git clone --recursive https://github.com/natkokrasevac/moonlight-mp-ps4.git
-cd moonlight-mp-ps4
+git clone --recursive https://github.com/polygonstew/moonlight-shelf.git
+cd moonlight-shelf
 make
 ```
 
@@ -116,6 +78,9 @@ make
 | **Navigate UI** | D-Pad / Left Stick |
 | **Select / Enter** | ✕ Cross (or ○ Circle based on console setting) |
 | **Back / Cancel** | ○ Circle (or ✕ Cross based on console setting) |
+| **Favorite / unfavorite** | ▢ Square (game library) |
+| **All / Favorites / Recent** | L1 / R1 |
+| **Change sort** | L3 |
 | **Open Settings Overlay** | Options (in menus) |
 | **Open Help & Shortcuts** | Touchpad Click (in menus) |
 | **Toggle Hostname / IP** | ▢ Square (in Add Host modal) |
@@ -144,9 +109,13 @@ make
 
 ---
 
-## Credits & License
+## Development
 
-- Developed and maintained by **[natko](https://github.com/natkokrasevac/moonlight-mp-ps4)**.
-- Based on the original Moonlight DX for PS4 by **[Four Letter Workshop](https://fourletterworkshop.com/projects/moonlight_dx_for_playstation_4)**.
-- Powered by [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c).
-- Open source under the [GNU General Public License v3.0](LICENSE).
+```bash
+g++ -std=c++17 -Isrc tests/library_test.cpp src/moonlight/GameLibrary.cpp -o /tmp/t && /tmp/t
+tools/preview/run.sh   # re-render the screenshots
+```
+
+## Credits & license
+
+Shelf is a fork of [Moonlight MP](https://github.com/natkokrasevac/moonlight-mp-ps4) by natko, itself based on Moonlight DX by Four Letter Workshop. Released under the [GNU GPL v3](LICENSE). Not affiliated with the Moonlight project or Sony.

@@ -106,7 +106,7 @@ struct Settings {
     /// Stream video codec preference. Default Auto.
     StreamCodec      codec      = StreamCodec::Auto;
     bool             quitAppOnStreamExit = false;
-    PresentationStyle presentationStyle = PresentationStyle::PlayStation;
+    PresentationStyle presentationStyle = PresentationStyle::Grid;
     /// When enabled, a non-interactive statistics overlay is shown during an
     /// active stream after the 3-second exit hint expires. Default Off.
     bool             streamStatisticsEnabled = false;

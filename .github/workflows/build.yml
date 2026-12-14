@@ -1,0 +1,23 @@
+name: build
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  pkg:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Unit tests
+        run: g++ -std=c++17 -Wall -Isrc tests/library_test.cpp src/moonlight/GameLibrary.cpp -o /tmp/t && cd /tmp && ./t
+      - name: Build package
+        run: |
+          docker build -t moonlight-ps4-builder -f Dockerfile.builder tools/preview/stub
+          docker run --rm -v "$PWD:/workspace" -w /workspace moonlight-ps4-builder make all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moonlight-shelf-pkg
+          path: "*.pkg"

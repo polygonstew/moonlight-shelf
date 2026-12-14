@@ -19,7 +19,7 @@
 //
 // Centralizes the filesystem paths used for persistent application data on the
 // PlayStation 4 hard drive under /data/. Moonlight MP uses its own dedicated
-// directory (/data/moonlight-mp/) to prevent collisions with the original
+// directory (/data/moonlight-shelf/) to prevent collisions with the original
 // Moonlight DX installation (/data/moonlight/).
 // =============================================================================
 
@@ -30,22 +30,22 @@ namespace ml {
 namespace storage {
 
 /// Primary writable data directory for Moonlight MP.
-constexpr const char* kStorageDir = "/data/moonlight-mp";
+constexpr const char* kStorageDir = "/data/moonlight-shelf";
 
 /// Legacy data directory used by the original Moonlight DX.
-constexpr const char* kLegacyStorageDir = "/data/moonlight";
+constexpr const char* kLegacyStorageDir = "/data/moonlight-mp";
 
 /// Full paths for Moonlight MP persistent data.
-constexpr const char* kIdentityFilePath = "/data/moonlight-mp/identity.bin";
-constexpr const char* kTrustedHostsFilePath = "/data/moonlight-mp/trusted_hosts.bin";
-constexpr const char* kSettingsFilePath = "/data/moonlight-mp/settings.ini";
-constexpr const char* kSettingsTempPath = "/data/moonlight-mp/settings.tmp";
-constexpr const char* kArtworkRootDir = "/data/moonlight-mp/artwork";
+constexpr const char* kIdentityFilePath = "/data/moonlight-shelf/identity.bin";
+constexpr const char* kTrustedHostsFilePath = "/data/moonlight-shelf/trusted_hosts.bin";
+constexpr const char* kSettingsFilePath = "/data/moonlight-shelf/settings.ini";
+constexpr const char* kSettingsTempPath = "/data/moonlight-shelf/settings.tmp";
+constexpr const char* kArtworkRootDir = "/data/moonlight-shelf/artwork";
 
 /// Legacy paths for migration import.
-constexpr const char* kLegacyIdentityFilePath = "/data/moonlight/identity.bin";
-constexpr const char* kLegacyTrustedHostsFilePath = "/data/moonlight/trusted_hosts.bin";
-constexpr const char* kLegacySettingsFilePath = "/data/moonlight/settings.ini";
+constexpr const char* kLegacyIdentityFilePath = "/data/moonlight-mp/identity.bin";
+constexpr const char* kLegacyTrustedHostsFilePath = "/data/moonlight-mp/trusted_hosts.bin";
+constexpr const char* kLegacySettingsFilePath = "/data/moonlight-mp/settings.ini";
 
 } // namespace storage
 } // namespace ml
