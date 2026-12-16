@@ -86,6 +86,7 @@
 
 // --- OpenOrbis SDK headers (private to this translation unit) -----------------------
 #include <orbis/libkernel.h>   // sceKernelGetProcessTime
+#include <orbis/SystemService.h> // sceSystemServiceHideSplashScreen
 
 #include <atomic>
 #include <pthread.h>
@@ -2792,6 +2793,17 @@ void MoonlightApp::present() {
         diagPrint(buf);
         requestExit(ExitReason::RuntimeFailure);
         return;
+    }
+
+    // The system shows the package's launch splash (sce_sys/pic1.png) over the
+    // app until it is told to stop. Do that once our first frame is on screen.
+    if (!m_systemSplashHidden) {
+        const int32_t rc = sceSystemServiceHideSplashScreen();
+        char buf[96];
+        snprintf(buf, sizeof(buf), "[app] system splash hidden rc=0x%08x",
+                 static_cast<unsigned>(rc));
+        diagPrint(buf);
+        m_systemSplashHidden = true;
     }
 
     // Instrumentation: the flip was submitted. If a stream frame was presented

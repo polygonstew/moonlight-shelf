@@ -1,3 +1,6 @@
+Moonlight Shelf V2.01 - 2026-12-15
+	Fix: the PS4 launch splash (new in 2.00) stayed over the app; it is now hidden once the app draws
+
 Moonlight Shelf V2.00 - 2026-12-15
 	Rebuilt menus: new library screen with a large cover, 6-wide shelf and scroll bar
 	Triangle opens a game menu: Play/Resume, Favorites, Quit game on PC

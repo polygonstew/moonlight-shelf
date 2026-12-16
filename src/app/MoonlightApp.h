@@ -749,6 +749,7 @@ private:
     // --- Dirty-state / change-tracking --------------------------------------
     /// Whether the CPU Boot surface has been composed for the current session.
     bool m_bootComposed = false;
+    bool m_systemSplashHidden = false; ///< sceSystemServiceHideSplashScreen called.
 
     /// The previous Host List render snapshot used to detect changes and
     /// compute dirty regions.
