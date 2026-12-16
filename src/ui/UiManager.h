@@ -142,6 +142,8 @@ struct UiInput {
     bool touchpadPressed;
     bool l1Pressed = false;
     bool r1Pressed = false;
+    bool l2Pressed = false; ///< Page up through the library.
+    bool r2Pressed = false; ///< Page down through the library.
     bool l3Pressed = false;
 
     UiInput()
@@ -165,6 +167,8 @@ struct SettingsViewState {
     bool quitAppOnStreamExit = false;
     /// Presentation style index: 0 = PlayStation, 1 = Grid.
     int  presentationStyleIndex = 0;
+    /// Shelf theme index (ui::shelf::kThemeNames).
+    int  themeIndex = 0;
     /// Stream Statistics toggle (Off/On).
     bool streamStatisticsEnabled = false;
     /// Host Speakers (Muted/Unmuted).
@@ -476,6 +480,13 @@ enum class UiSoundIntent : uint8_t {
 /// Owns UI presentation state, screen-local selection, and UI fonts.
 ///
 /// This class is main-thread owned. It contains no OpenOrbis SDK calls.
+/// "9:41 PM" (or "21:41" when hour24) for the local time; empty if unknown.
+std::string formatClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24);
+
+/// "today", "yesterday", "3 days ago"... for a game's last play, counted in
+/// local calendar days; empty when the time is unknown.
+std::string lastPlayedText(int64_t thenUtc, int64_t nowUtc, int utcOffsetSeconds);
+
 class UiManager {
 public:
     /// Constructor performs no fallible operations.
@@ -574,6 +585,14 @@ public:
 
     /// Set the presentation style used to render the Host List and App List.
     void setPresentationStyle(ml::PresentationStyle style);
+
+    /// Set the Shelf theme (ui::shelf::kThemeNames index).
+    void setTheme(int themeIndex);
+
+    /// The console clock: UTC seconds, the local offset from UTC in seconds,
+    /// and whether to show 24-hour time. Call every frame; the screens only
+    /// redraw when the shown minute changes.
+    void setClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24);
 
     /// Returns the current presentation style.
     ml::PresentationStyle presentationStyle() const;

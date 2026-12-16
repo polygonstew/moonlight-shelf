@@ -46,7 +46,6 @@ bool ShelfRenderer::initialize(ps4::FontRasterizer* fonts) {
         return false;
     }
     m_fonts = fonts;
-    loadPng("/app0/assets/images/moonlight_bg.png", m_bgImg);
     loadPng("/app0/assets/images/ui_atlas.png", m_atlasImg);
     loadPng("/app0/assets/images/controller.png", m_controllerImg);
     m_initialized = true;
@@ -54,7 +53,7 @@ bool ShelfRenderer::initialize(ps4::FontRasterizer* fonts) {
 }
 
 void ShelfRenderer::shutdown() {
-    for (ps4::CpuImage* img : {&m_bgImg, &m_atlasImg, &m_controllerImg}) {
+    for (ps4::CpuImage* img : {&m_atlasImg, &m_controllerImg}) {
         free(img->rgba);
         *img = ps4::CpuImage();
     }
@@ -69,6 +68,8 @@ bool ShelfRenderer::isInitialized() const {
 
 void ShelfRenderer::clearArtCache() {
     m_artCache.clear();
+    m_backdropArt = nullptr;
+    m_backdropTheme = -1;
 }
 
 int ShelfRenderer::firstVisibleRow(int selectedIndex, int cardCount) {
@@ -82,15 +83,153 @@ int ShelfRenderer::firstVisibleRow(int selectedIndex, int cardCount) {
 // Box art scaling: area-averaged cover crop with rounded corners, cached
 // ---------------------------------------------------------------------------
 
-const ShelfRenderer::Scaled& ShelfRenderer::scaledArt(const ps4::CpuPngImage& img,
-                                                     int w, int h, int radius) {
-    // A few sampled pixels guard against a freed buffer's address being reused.
+namespace {
+
+/// A few sampled pixels: guards caches against a freed buffer's address
+/// being reused by a different picture.
+uint32_t artSample(const ps4::CpuPngImage& img) {
     uint32_t sample = 2166136261u;
     for (uint32_t k = 0; k < 16; ++k) {
         const uint32_t px = (img.width * (2 * k + 1)) / 32, py = (img.height * (k * 7 % 16 + 1)) / 17;
         const uint8_t* p = img.rgba + static_cast<size_t>(py) * img.pitch + px * 4;
         sample = (sample ^ (p[0] | p[1] << 8 | p[2] << 16)) * 16777619u;
     }
+    return sample;
+}
+
+} // namespace
+
+void ShelfRenderer::composeBackdrop(const ShelfRenderState& s, ps4::UiCompositor& comp) {
+    const ps4::CpuPngImage* art = nullptr;
+    if (s.selectedIndex >= 0 && s.selectedIndex < static_cast<int>(s.cards.size())) {
+        art = s.cards[s.selectedIndex].artwork;
+        if (art && (!art->rgba || art->width < 16 || art->height < 16)) {
+            art = nullptr;
+        }
+    }
+    const uint32_t sample = art ? artSample(*art) : 0;
+    const uint8_t* key = art ? art->rgba : nullptr;
+    constexpr size_t kBytes = 1920u * 1080u * 4u;
+    uint8_t* px = comp.pixelsWritable();
+    const size_t pitch = comp.pitch();
+
+    const bool cached = m_backdrop.size() == kBytes && m_backdropTheme == s.theme &&
+                        m_backdropArt == key && m_backdropSample == sample;
+    if (!cached) {
+        m_backdrop.resize(kBytes);
+        const ps4::CpuImage& bg = themeBackground();
+        for (int y = 0; y < 1080; ++y) {
+            uint8_t* row = m_backdrop.data() + static_cast<size_t>(y) * 1920 * 4;
+            if (bg.rgba && bg.width == 1920 && bg.height == 1080) {
+                memcpy(row, bg.rgba + static_cast<size_t>(y) * bg.pitch, 1920 * 4);
+            } else {
+                for (int x = 0; x < 1920; ++x) {
+                    row[x * 4] = P.ink.r, row[x * 4 + 1] = P.ink.g, row[x * 4 + 2] = P.ink.b;
+                    row[x * 4 + 3] = 255;
+                }
+            }
+        }
+        if (art) {
+            // 1. Average the cover's middle band into a small 16:9 grid.
+            constexpr int GW = 96, GH = 54;
+            static float grid[GH][GW][3], tmp[GH][GW][3];
+            const float bandW = static_cast<float>(art->width);
+            const float bandH = std::min(static_cast<float>(art->height), bandW * 9.0f / 16.0f);
+            const float bandY = (art->height - bandH) * 0.4f;
+            for (int gy = 0; gy < GH; ++gy) {
+                for (int gx = 0; gx < GW; ++gx) {
+                    float acc[3] = {0, 0, 0};
+                    for (int sy = 0; sy < 4; ++sy) {
+                        for (int sx = 0; sx < 4; ++sx) {
+                            const int ix = std::min<int>(art->width - 1,
+                                static_cast<int>((gx + (sx + 0.5f) / 4) * bandW / GW));
+                            const int iy = std::min<int>(art->height - 1,
+                                static_cast<int>(bandY + (gy + (sy + 0.5f) / 4) * bandH / GH));
+                            const uint8_t* p = art->rgba + static_cast<size_t>(iy) * art->pitch + ix * 4;
+                            acc[0] += p[0], acc[1] += p[1], acc[2] += p[2];
+                        }
+                    }
+                    for (int c = 0; c < 3; ++c) {
+                        grid[gy][gx][c] = acc[c] / 16.0f;
+                    }
+                }
+            }
+            // 2. Two passes of a separable box blur (radius 3).
+            for (int pass = 0; pass < 2; ++pass) {
+                for (int gy = 0; gy < GH; ++gy) {
+                    for (int gx = 0; gx < GW; ++gx) {
+                        float acc[3] = {0, 0, 0};
+                        int n = 0;
+                        for (int d = -3; d <= 3; ++d) {
+                            const int xx = gx + d;
+                            if (xx >= 0 && xx < GW) {
+                                for (int c = 0; c < 3; ++c) acc[c] += grid[gy][xx][c];
+                                ++n;
+                            }
+                        }
+                        for (int c = 0; c < 3; ++c) tmp[gy][gx][c] = acc[c] / n;
+                    }
+                }
+                for (int gy = 0; gy < GH; ++gy) {
+                    for (int gx = 0; gx < GW; ++gx) {
+                        float acc[3] = {0, 0, 0};
+                        int n = 0;
+                        for (int d = -3; d <= 3; ++d) {
+                            const int yy = gy + d;
+                            if (yy >= 0 && yy < GH) {
+                                for (int c = 0; c < 3; ++c) acc[c] += tmp[yy][gx][c];
+                                ++n;
+                            }
+                        }
+                        for (int c = 0; c < 3; ++c) grid[gy][gx][c] = acc[c] / n;
+                    }
+                }
+            }
+            // 3. Stretch it over the left of the screen, darkened, fading out
+            //    under the shelf so the covers stay the brightest thing.
+            constexpr int kGlowRight = 1340, kFadeFrom = 520;
+            for (int y = 0; y < 1080; ++y) {
+                const float fy = std::max(0.0f, (y + 0.5f) * GH / 1080.0f - 0.5f);
+                const int y0 = std::min(static_cast<int>(fy), GH - 1), y1 = std::min(y0 + 1, GH - 1);
+                const float ty = fy - y0;
+                const float vfade = y < 640 ? 1.0f : 1.0f - 0.55f * (y - 640) / 440.0f;
+                uint8_t* row = m_backdrop.data() + static_cast<size_t>(y) * 1920 * 4;
+                for (int x = 0; x < kGlowRight; ++x) {
+                    const float fx = std::max(0.0f, (x + 0.5f) * GW / 1920.0f - 0.5f);
+                    const int x0 = std::min(static_cast<int>(fx), GW - 1), x1 = std::min(x0 + 1, GW - 1);
+                    const float tx = fx - x0;
+                    float hfade = 1.0f;
+                    if (x > kFadeFrom) {
+                        const float t = static_cast<float>(x - kFadeFrom) / (kGlowRight - kFadeFrom);
+                        hfade = 1.0f - t * t * (3.0f - 2.0f * t);
+                    }
+                    const int a = static_cast<int>(232.0f * hfade * vfade);
+                    if (a <= 0) {
+                        continue;
+                    }
+                    uint8_t c[3];
+                    for (int k = 0; k < 3; ++k) {
+                        const float top = grid[y0][x0][k] + (grid[y0][x1][k] - grid[y0][x0][k]) * tx;
+                        const float bot = grid[y1][x0][k] + (grid[y1][x1][k] - grid[y1][x0][k]) * tx;
+                        c[k] = static_cast<uint8_t>((top + (bot - top) * ty) * 0.66f);
+                    }
+                    blend(row + x * 4, c[0], c[1], c[2], a);
+                }
+            }
+        }
+        m_backdropTheme = s.theme;
+        m_backdropArt = key;
+        m_backdropSample = sample;
+    }
+    for (int y = 0; y < 1080; ++y) {
+        memcpy(px + static_cast<size_t>(y) * pitch, m_backdrop.data() + static_cast<size_t>(y) * 1920 * 4,
+               1920 * 4);
+    }
+}
+
+const ShelfRenderer::Scaled& ShelfRenderer::scaledArt(const ps4::CpuPngImage& img,
+                                                     int w, int h, int radius) {
+    const uint32_t sample = artSample(img);
     Scaled& out = m_artCache[{img.rgba, w}];
     if (out.source == img.rgba && out.sourceW == img.width && out.sample == sample &&
         out.sourceH == img.height && out.w == w && out.h == h) {
@@ -158,7 +297,9 @@ void ShelfRenderer::renderFull(const ShelfRenderState& s, ps4::UiCompositor& com
     if (!m_fonts) {
         return;
     }
-    drawBackdrop(comp, m_bgImg);
+    useTheme(s.theme);
+    composeBackdrop(s, comp);
+    shadeBands(comp);
 
     drawTopBar(s, comp);
     drawHero(s, comp);
@@ -176,7 +317,7 @@ void ShelfRenderer::drawTopBar(const ShelfRenderState& s, ps4::UiCompositor& com
     ps4::FontRasterizer& f = *m_fonts;
     const std::string host = truncateTextWithEllipsis(
         f, Face::Title, s.hostName.empty() ? "Library" : s.hostName.c_str(), 560.0f);
-    text(comp, Face::Title, host, kMargin, 100.0f, kCream);
+    text(comp, Face::Title, host, kMargin, 100.0f, P.text);
 
     // Tabs: All / Favorites / Recent, right-aligned before the controller icons.
     const char* names[3] = {"All", "Favorites", "Recent"};
@@ -190,23 +331,22 @@ void ShelfRenderer::drawTopBar(const ShelfRenderState& s, ps4::UiCompositor& com
     }
     const float centerY = 82.0f;
     const float chipW = 48.0f, gap = 14.0f;
-    float x = 1540.0f - (chipW + gap) * 2 - total;
-    x += chip(comp, f, "L1", x, centerY, kMuted) + gap;
+    const float corner = drawCorner(comp, f, m_controllerImg, s.connectedControllersMask, s.clock);
+    float x = corner - 40.0f - (chipW + gap) * 2 - total;
+    x += chip(comp, f, "L1", x, centerY, P.muted) + gap;
     float base = 0.0f;
     const float lineH = faceHeight(f, Face::Regular, base);
     for (int i = 0; i < 3; ++i) {
         const bool active = static_cast<int>(s.library.tab) == i;
         if (active) {
             fillRound(comp, kScreen, static_cast<int>(x), static_cast<int>(centerY - 26),
-                      static_cast<int>(widths[i]), 52, 26, kCream, 240);
+                      static_cast<int>(widths[i]), 52, 26, P.text, 240);
         }
         text(comp, Face::Regular, labels[i], x + 22, centerY - lineH / 2 + base,
-             active ? kInk : kMuted);
+             active ? P.ink : P.muted);
         x += widths[i];
     }
-    chip(comp, f, "R1", x + gap, centerY, kMuted);
-
-    drawControllerIndicators(comp, m_controllerImg, s.connectedControllersMask);
+    chip(comp, f, "R1", x + gap, centerY, P.muted);
 }
 
 void ShelfRenderer::drawHero(const ShelfRenderState& s, ps4::UiCompositor& comp) {
@@ -230,30 +370,34 @@ void ShelfRenderer::drawHero(const ShelfRenderState& s, ps4::UiCompositor& comp)
     const float titleH = faceHeight(f, Face::Title, base);
     float y = kHeroY + kHeroH + 30 + base;
     for (const std::string& line : wrap(f, Face::Title, card.title, 470.0f, 2)) {
-        text(comp, Face::Title, line, kHeroX, y, kCream);
+        text(comp, Face::Title, line, kHeroX, y, P.text);
         y += titleH * 0.95f;
     }
 
-    char played[48];
+    char played[80];
     if (card.playCount == 0) {
         snprintf(played, sizeof(played), "Not played yet");
+    } else if (!card.lastPlayed.empty()) {
+        snprintf(played, sizeof(played), "Played %u %s  \xC2\xB7  %s",
+                 static_cast<unsigned>(card.playCount), card.playCount == 1 ? "time" : "times",
+                 card.lastPlayed.c_str());
     } else {
         snprintf(played, sizeof(played), "Played %u %s", static_cast<unsigned>(card.playCount),
                  card.playCount == 1 ? "time" : "times");
     }
     y += 4;
-    text(comp, Face::Regular, played, kHeroX, y, kMuted);
+    text(comp, Face::Regular, played, kHeroX, y, P.muted);
 
     float cx = kHeroX;
     y += 46;
     if (card.running) {
-        fillRound(comp, kScreen, static_cast<int>(cx), static_cast<int>(y - 15), 12, 12, 6, kMint, 255);
-        text(comp, Face::Regular, "Running on your PC", cx + 22, y, kMint);
+        fillRound(comp, kScreen, static_cast<int>(cx), static_cast<int>(y - 15), 12, 12, 6, P.live, 255);
+        text(comp, Face::Regular, "Running on your PC", cx + 22, y, P.live);
         cx += 22 + f.measureTextWidth(Face::Regular, "Running on your PC") + 30;
     }
     if (card.favorite) {
         drawFavoriteStar(comp, cx + 11, y - 10, 12.0f);
-        text(comp, Face::Regular, "Favorite", cx + 30, y, kCoral);
+        text(comp, Face::Regular, "Favorite", cx + 30, y, P.accent);
     }
 }
 
@@ -275,8 +419,8 @@ void ShelfRenderer::drawGrid(const ShelfRenderState& s, ps4::UiCompositor& comp)
                 sub = "Add apps in Sunshine or Apollo on the PC, then come back.";
             }
         }
-        text(comp, Face::Title, msg, kGridX, kGridY + 80, kCream);
-        text(comp, Face::Regular, sub, kGridX, kGridY + 130, kMuted);
+        text(comp, Face::Title, msg, kGridX, kGridY + 80, P.text);
+        text(comp, Face::Regular, sub, kGridX, kGridY + 130, P.muted);
         return;
     }
 
@@ -298,10 +442,10 @@ void ShelfRenderer::drawGrid(const ShelfRenderState& s, ps4::UiCompositor& comp)
     if (rows > kVisibleRows) {
         const int trackX = kGridX + kColumns * (kTileW + kGapX) + 6;
         const int trackH = kVisibleRows * kRowPitch - (kRowPitch - kTileH);
-        fillRound(comp, kScreen, trackX, kGridY, 4, trackH, 2, kMuted, 60);
+        fillRound(comp, kScreen, trackX, kGridY, 4, trackH, 2, P.muted, 60);
         const int thumbH = std::max(40, trackH * kVisibleRows / rows);
         const int thumbY = kGridY + (trackH - thumbH) * first / std::max(1, rows - kVisibleRows);
-        fillRound(comp, kScreen, trackX, thumbY, 4, thumbH, 2, kCream, 220);
+        fillRound(comp, kScreen, trackX, thumbY, 4, thumbH, 2, P.text, 220);
     }
     (void)f;
 }
@@ -323,7 +467,7 @@ void ShelfRenderer::drawTile(const ShelfCard& card, int x, int y, ps4::UiComposi
     }
 
     if (card.favorite) {
-        fillRound(comp, clip, x + kTileW - 42, y + 8, 34, 34, 17, kInk, 200);
+        fillRound(comp, clip, x + kTileW - 42, y + 8, 34, 34, 17, P.ink, 200);
         drawFavoriteStar(comp, x + kTileW - 25.0f, y + 25.5f, 11.0f);
     }
 
@@ -343,13 +487,13 @@ void ShelfRenderer::drawTile(const ShelfCard& card, int x, int y, ps4::UiComposi
         const float tw = f.measureTextWidth(Face::BoldSmall, label.c_str());
         const bool live = card.running && card.quitStatusText.empty() && !card.connecting;
         const int w = static_cast<int>(tw + (live ? 40 : 24));
-        fillRound(comp, clip, x + 8, y + 8, w, 34, 17, kInk, 225);
+        fillRound(comp, clip, x + 8, y + 8, w, 34, 17, P.ink, 225);
         float tx = x + 20.0f;
         if (live) {
-            fillRound(comp, clip, x + 20, y + 20, 10, 10, 5, kMint, 255);
+            fillRound(comp, clip, x + 20, y + 20, 10, 10, 5, P.live, 255);
             tx += 18.0f;
         }
-        text(comp, Face::BoldSmall, label, tx, y + 32.0f, live ? kMint : kCream);
+        text(comp, Face::BoldSmall, label, tx, y + 32.0f, live ? P.live : P.text);
     }
 }
 
@@ -359,14 +503,14 @@ void ShelfRenderer::drawFallbackArt(const std::string& title, int x, int y, int 
     ps4::FontRasterizer& f = *m_fonts;
     const Clip clip{m_clip.x, m_clip.y, m_clip.x + m_clip.w, m_clip.y + m_clip.h};
     const int radius = large ? 16 : 10;
-    fillGradientRound(comp, clip, x, y, w, h, radius, {38, 26, 70}, {120, 52, 92});
+    fillGradientRound(comp, clip, x, y, w, h, radius, P.artTop, P.artBottom);
     // A low, half-set moon.
     const int moonR = w / 4;
     const int moonCx = x + w / 2, horizon = y + h * 58 / 100;
     Clip sky = clip;
     sky.y1 = std::min(clip.y1, horizon);
-    fillRound(comp, sky, moonCx - moonR, horizon - moonR, 2 * moonR, 2 * moonR, moonR, kCoral, 200);
-    fillRound(comp, clip, x + 6, horizon, w - 12, 2, 1, kCream, 160);
+    fillRound(comp, sky, moonCx - moonR, horizon - moonR, 2 * moonR, 2 * moonR, moonR, P.accent, 200);
+    fillRound(comp, clip, x + 6, horizon, w - 12, 2, 1, P.text, 160);
 
     const Face face = large ? Face::Title : Face::Bold;
     float base = 0.0f;
@@ -375,7 +519,7 @@ void ShelfRenderer::drawFallbackArt(const std::string& title, int x, int y, int 
     float ty = horizon + 24 + base;
     for (const std::string& line : lines) {
         const float tw = f.measureTextWidth(face, line.c_str());
-        text(comp, face, line, x + (w - tw) / 2, ty, kCream);
+        text(comp, face, line, x + (w - tw) / 2, ty, P.text);
         ty += lineH * 0.95f;
     }
 }
@@ -400,38 +544,16 @@ void ShelfRenderer::drawLegend(const ShelfRenderState& s, ps4::UiCompositor& com
 }
 
 void ShelfRenderer::drawSheet(const ShelfRenderState& s, ps4::UiCompositor& comp) {
-    ps4::FontRasterizer& f = *m_fonts;
-    comp.fillRect(0, 0, 1920, 1080, kInk.r, kInk.g, kInk.b, 150);
-    const int w = 620, rowH = 66;
-    const int h = 120 + static_cast<int>(s.sheet.items.size()) * rowH + 40;
-    const int x = (1920 - w) / 2, y = (1080 - h) / 2;
-    fillRound(comp, kScreen, x - 2, y - 2, w + 4, h + 4, 26, {110, 88, 140}, 160);
-    fillRound(comp, kScreen, x, y, w, h, 24, kPanel, 250);
-
     std::string title;
     if (s.selectedIndex >= 0 && s.selectedIndex < static_cast<int>(s.cards.size())) {
         title = s.cards[s.selectedIndex].title;
     }
-    title = truncateTextWithEllipsis(f, Face::Bold, title.c_str(), w - 80.0f);
-    float base = 0.0f;
-    const float lineH = faceHeight(f, Face::Regular, base);
-    text(comp, Face::Bold, title, x + 40, y + 70, kCream);
-    fillRound(comp, kScreen, x + 40, y + 92, 56, 5, 2, kCoral, 255);
-
-    for (size_t i = 0; i < s.sheet.items.size(); ++i) {
-        const int ry = y + 120 + static_cast<int>(i) * rowH;
-        const bool sel = static_cast<int>(i) == s.sheet.selected;
-        if (sel) {
-            fillRound(comp, kScreen, x + 24, ry, w - 48, rowH - 10, 16, kCream, 240);
-        }
-        text(comp, Face::Regular, s.sheet.items[i], x + 48, ry + (rowH - 10 - lineH) / 2 + base,
-             sel ? kInk : kCream);
-    }
+    drawMenuSheet(comp, *m_fonts, title, s.sheet.items, s.sheet.selected);
 }
 
 void ShelfRenderer::drawNotice(const ShelfRenderState& s, ps4::UiCompositor& comp) {
     ps4::FontRasterizer& f = *m_fonts;
-    comp.fillRect(0, 0, 1920, 1080, kInk.r, kInk.g, kInk.b, 170);
+    comp.fillRect(0, 0, 1920, 1080, P.ink.r, P.ink.g, P.ink.b, 170);
     const int w = 1040;
     float tb = 0.0f, rb = 0.0f;
     const float titleH = faceHeight(f, Face::Title, tb);
@@ -450,25 +572,25 @@ void ShelfRenderer::drawNotice(const ShelfRenderState& s, ps4::UiCompositor& com
     const int h = static_cast<int>(70 + titleLines.size() * titleH + 30 +
                                    body.size() * lineH * 1.15f + 120);
     const int x = (1920 - w) / 2, y = (1080 - h) / 2;
-    fillRound(comp, kScreen, x - 2, y - 2, w + 4, h + 4, 30, {110, 88, 140}, 160);
-    fillRound(comp, kScreen, x, y, w, h, 28, kPanel, 250);
-    fillRound(comp, kScreen, x + 60, y + 44, 64, 6, 3, kCoral, 255);
+    fillRound(comp, kScreen, x - 2, y - 2, w + 4, h + 4, 30, mix(P.muted, P.panel, 0.4f), 160);
+    fillRound(comp, kScreen, x, y, w, h, 28, P.panel, 250);
+    fillRound(comp, kScreen, x + 60, y + 44, 64, 6, 3, P.accent, 255);
 
     float ty = y + 70 + tb;
     for (const std::string& l : titleLines) {
-        text(comp, Face::Title, l, x + 60, ty, kCream);
+        text(comp, Face::Title, l, x + 60, ty, P.text);
         ty += titleH;
     }
     ty += 24;
     for (const std::string& l : body) {
         if (!l.empty()) {
-            text(comp, Face::Regular, l, x + 60, ty, kMuted);
+            text(comp, Face::Regular, l, x + 60, ty, P.muted);
         }
         ty += l.empty() ? lineH * 0.6f : lineH * 1.15f;
     }
     const int iconY = y + h - 76;
     drawAtlasIcon(comp, m_atlasImg, acceptIcon(s.crossIsAccept), ps4::Rect{x + 60, iconY, 40, 40});
-    text(comp, Face::Regular, "OK", x + 112, iconY + 20 - lineH / 2 + rb, kCream);
+    text(comp, Face::Regular, "OK", x + 112, iconY + 20 - lineH / 2 + rb, P.text);
 }
 
 } // namespace ui

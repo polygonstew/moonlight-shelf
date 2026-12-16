@@ -9,10 +9,68 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace ui {
 namespace shelf {
+
+namespace {
+
+// Six themes. Each backdrop is drawn by tools/art/make_art.py from the same
+// moonset scene with its own colours.
+const ThemeInfo kThemes[kThemeCount] = {
+    {"/app0/assets/images/theme_moonset.png",
+     {{251, 244, 234}, {196, 184, 210}, {243, 166, 145}, {143, 227, 192},
+      {20, 15, 42}, {30, 22, 54}, {38, 26, 70}, {120, 52, 92}}},
+    {"/app0/assets/images/theme_midnight.png",
+     {{240, 244, 250}, {170, 186, 210}, {156, 196, 236}, {140, 224, 200},
+      {10, 16, 34}, {18, 28, 52}, {16, 28, 60}, {48, 78, 128}}},
+    {"/app0/assets/images/theme_synthwave.png",
+     {{250, 240, 250}, {200, 176, 214}, {120, 222, 214}, {150, 236, 200},
+      {22, 10, 38}, {34, 16, 56}, {44, 18, 76}, {150, 46, 120}}},
+    {"/app0/assets/images/theme_aurora.png",
+     {{236, 248, 244}, {166, 204, 196}, {152, 232, 196}, {196, 236, 150},
+      {6, 20, 26}, {12, 34, 40}, {10, 40, 48}, {36, 104, 96}}},
+    {"/app0/assets/images/theme_ember.png",
+     {{252, 242, 230}, {214, 186, 168}, {246, 184, 112}, {170, 226, 160},
+      {24, 12, 10}, {40, 20, 16}, {56, 22, 18}, {150, 66, 34}}},
+    {"/app0/assets/images/theme_mono.png",
+     {{244, 244, 246}, {176, 176, 184}, {226, 226, 232}, {176, 226, 196},
+      {14, 14, 16}, {28, 28, 32}, {36, 36, 42}, {96, 96, 106}}},
+};
+
+int g_theme = -1;
+ps4::CpuImage g_themeBg;
+
+} // namespace
+
+Palette P = kThemes[0].pal;
+
+const ThemeInfo& themeInfo(int index) {
+    return kThemes[(index >= 0 && index < kThemeCount) ? index : 0];
+}
+
+void useTheme(int index) {
+    if (index < 0 || index >= kThemeCount) {
+        index = 0;
+    }
+    P = kThemes[index].pal;
+    if (index == g_theme) {
+        return;
+    }
+    free(g_themeBg.rgba);
+    g_themeBg = ps4::CpuImage();
+    loadPng(kThemes[index].bgPath, g_themeBg);
+    g_theme = index;
+}
+
+const ps4::CpuImage& themeBackground() {
+    if (g_theme < 0) {
+        useTheme(0);
+    }
+    return g_themeBg;
+}
 
 static void adoptPng(ps4::CpuPngImage& png, ps4::CpuImage& img) {
     img.width = png.width;
@@ -183,7 +241,7 @@ float chip(ps4::UiCompositor& comp, ps4::FontRasterizer& fonts, const char* labe
     const int w = static_cast<int>(tw + 20), h = 32;
     const int top = static_cast<int>(centerY - h / 2);
     fillRound(comp, kScreen, static_cast<int>(x), top, w, h, 8, c, 255);
-    fillRound(comp, kScreen, static_cast<int>(x) + 2, top + 2, w - 4, h - 4, 6, kInk, 235);
+    fillRound(comp, kScreen, static_cast<int>(x) + 2, top + 2, w - 4, h - 4, 6, P.ink, 235);
     text(comp, Face::BoldSmall, label, x + 10, top + (h - lineH) / 2 + base, c);
     return static_cast<float>(w);
 }
@@ -197,17 +255,69 @@ void drawBackdrop(ps4::UiCompositor& comp, const ps4::CpuImage& bg) {
                    bg.rgba + static_cast<size_t>(y) * bg.pitch, 1920 * 4);
         }
     } else {
-        comp.clear(kInk.r, kInk.g, kInk.b, 255);
+        comp.clear(P.ink.r, P.ink.g, P.ink.b, 255);
     }
+    shadeBands(comp);
+}
+
+void shadeBands(ps4::UiCompositor& comp) {
     // Darken under the top bar and the legend so text always reads.
-    fillFade(comp, 0, 150, kInk, 170, 0);
-    fillFade(comp, kLegendTop - 60, 1080 - kLegendTop + 60, kInk, 0, 215);
+    fillFade(comp, 0, 150, P.ink, 170, 0);
+    fillFade(comp, kLegendTop - 60, 1080 - kLegendTop + 60, P.ink, 0, 215);
 }
 
 void focusRing(ps4::UiCompositor& comp, const Clip& clip, int x, int y, int w, int h,
                int radius) {
-    fillRound(comp, clip, x - 8, y - 8, w + 16, h + 16, radius + 8, kCream, 255);
-    fillRound(comp, clip, x - 4, y - 4, w + 8, h + 8, radius + 4, kInk, 255);
+    fillRound(comp, clip, x - 8, y - 8, w + 16, h + 16, radius + 8, P.text, 255);
+    fillRound(comp, clip, x - 4, y - 4, w + 8, h + 8, radius + 4, P.ink, 255);
+}
+
+float drawCorner(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::CpuImage& controllerImg,
+                 uint8_t controllerMask, const std::string& clock) {
+    float x = 1920.0f - kMargin;
+    const float centerY = 82.0f;
+    if (!clock.empty()) {
+        float base = 0.0f;
+        const float h = faceHeight(f, Face::Regular, base);
+        x -= f.measureTextWidth(Face::Regular, clock.c_str());
+        text(comp, Face::Regular, clock, x, centerY - h / 2 + base, P.text);
+        x -= 36.0f;
+    }
+    if (controllerImg.rgba) {
+        for (int i = 3; i >= 0; --i) {
+            if (controllerMask & (1u << i)) {
+                x -= 48.0f;
+                comp.drawImageSubRect(controllerImg, 0, 0, 48, 32, static_cast<int>(x),
+                                      static_cast<int>(centerY - 16), 48, 32);
+                x -= 12.0f;
+            }
+        }
+    }
+    return x;
+}
+
+void drawMenuSheet(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const std::string& title,
+                   const std::vector<std::string>& items, int selected) {
+    comp.fillRect(0, 0, 1920, 1080, P.ink.r, P.ink.g, P.ink.b, 150);
+    const int w = 620, rowH = 66;
+    const int h = 120 + static_cast<int>(items.size()) * rowH + 40;
+    const int x = (1920 - w) / 2, y = (1080 - h) / 2;
+    fillRound(comp, kScreen, x - 2, y - 2, w + 4, h + 4, 26, mix(P.muted, P.panel, 0.4f), 160);
+    fillRound(comp, kScreen, x, y, w, h, 24, P.panel, 250);
+    const std::string t = truncateTextWithEllipsis(f, Face::Bold, title.c_str(), w - 80.0f);
+    float base = 0.0f;
+    const float lineH = faceHeight(f, Face::Regular, base);
+    text(comp, Face::Bold, t, x + 40, y + 70, P.text);
+    fillRound(comp, kScreen, x + 40, y + 92, 56, 5, 2, P.accent, 255);
+    for (size_t i = 0; i < items.size(); ++i) {
+        const int ry = y + 120 + static_cast<int>(i) * rowH;
+        const bool sel = static_cast<int>(i) == selected;
+        if (sel) {
+            fillRound(comp, kScreen, x + 24, ry, w - 48, rowH - 10, 16, P.text, 240);
+        }
+        text(comp, Face::Regular, items[i], x + 48, ry + (rowH - 10 - lineH) / 2 + base,
+             sel ? P.ink : P.text);
+    }
 }
 
 } // namespace shelf

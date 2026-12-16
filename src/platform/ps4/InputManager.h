@@ -304,6 +304,8 @@ public:
     bool isSquareJustPressed() const;
     bool isL1JustPressed() const;
     bool isR1JustPressed() const;
+    bool isL2JustPressed() const;
+    bool isR2JustPressed() const;
     bool isL3JustPressed() const;
 
     /// Touchpad click just pressed (opens the Help screen from the Host/App

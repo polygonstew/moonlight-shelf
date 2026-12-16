@@ -29,20 +29,23 @@ void GameLibrary::load(const std::string& path) {
     if (!f) {
         return;
     }
-    // One game per line: hostKey appId favorite playCount lastPlayed
+    // One game per line: hostKey appId favorite playCount lastPlayed [lastTime]
+    // (lastTime arrived in 2.10; older files simply lack it).
     char line[256];
     while (fgets(line, sizeof(line), f)) {
         char host[128];
         unsigned long id = 0, fav = 0, count = 0;
         unsigned long long last = 0;
-        if (sscanf(line, "%127s %lu %lu %lu %llu", host, &id, &fav, &count,
-                   &last) != 5) {
+        long long when = 0;
+        if (sscanf(line, "%127s %lu %lu %lu %llu %lld", host, &id, &fav, &count,
+                   &last, &when) < 5) {
             continue;
         }
         GameStats& s = m_stats[{host, static_cast<ApplicationId>(id)}];
         s.favorite = fav != 0;
         s.playCount = static_cast<uint32_t>(count);
         s.lastPlayed = last;
+        s.lastTime = when > 0 ? when : 0;
         m_sequence = std::max<uint64_t>(m_sequence, last);
     }
     fclose(f);
@@ -57,11 +60,12 @@ bool GameLibrary::save(const std::string& path) const {
     bool ok = true;
     for (const auto& entry : m_stats) {
         const GameStats& s = entry.second;
-        ok = fprintf(f, "%s %lu %d %lu %llu\n", entry.first.first.c_str(),
+        ok = fprintf(f, "%s %lu %d %lu %llu %lld\n", entry.first.first.c_str(),
                      static_cast<unsigned long>(entry.first.second),
                      s.favorite ? 1 : 0,
                      static_cast<unsigned long>(s.playCount),
-                     static_cast<unsigned long long>(s.lastPlayed)) > 0 && ok;
+                     static_cast<unsigned long long>(s.lastPlayed),
+                     static_cast<long long>(s.lastTime)) > 0 && ok;
     }
     ok = fclose(f) == 0 && ok;
     return ok && rename(tmp.c_str(), path.c_str()) == 0;
@@ -80,13 +84,16 @@ void GameLibrary::toggleFavorite(const std::string& hostKey, ApplicationId id) {
     s.favorite = !s.favorite;
 }
 
-void GameLibrary::recordLaunch(const std::string& hostKey, ApplicationId id) {
+void GameLibrary::recordLaunch(const std::string& hostKey, ApplicationId id, int64_t nowUtc) {
     if (hostKey.empty()) {
         return;
     }
     GameStats& s = m_stats[{hostKey, id}];
     ++s.playCount;
     s.lastPlayed = ++m_sequence;
+    if (nowUtc > 0) {
+        s.lastTime = nowUtc;
+    }
 }
 
 std::vector<ApplicationInfo> GameLibrary::view(

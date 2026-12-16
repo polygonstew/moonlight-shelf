@@ -311,6 +311,9 @@ private:
     /// CPU App List Grid renderer. Owned by MoonlightApp. Renders the App List
     /// Grid presentation mode fed by the real ApplicationCatalog.
     std::unique_ptr<ui::ShelfRenderer> m_appGridRenderer;
+    bool m_clockParamsRead = false; ///< Time zone / format read from the PS4 once.
+    int  m_utcOffsetSeconds = 0;
+    bool m_clock24h = false;
 
     /// CPU Settings overlay renderer. Owned by MoonlightApp. Renders the
     /// Settings overlay (dim + right-side panel + rows) on top of the CPU

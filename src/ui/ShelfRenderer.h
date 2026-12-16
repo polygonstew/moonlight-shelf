@@ -39,6 +39,7 @@ struct ShelfCard {
     bool selected = false;
     bool favorite = false;
     uint32_t playCount = 0;
+    std::string lastPlayed;     ///< "2 days ago"; empty when never played.
     std::string quitStatusText; ///< Launch or quit progress shown on the card.
     /// Box art owned by MoonlightApp's runtime artwork map; null = no art yet.
     const ps4::CpuPngImage* artwork = nullptr;
@@ -48,7 +49,8 @@ struct ShelfCard {
                connecting == o.connecting && quitting == o.quitting &&
                waitingToLaunch == o.waitingToLaunch && selected == o.selected &&
                favorite == o.favorite && playCount == o.playCount &&
-               quitStatusText == o.quitStatusText && artwork == o.artwork;
+               lastPlayed == o.lastPlayed && quitStatusText == o.quitStatusText &&
+               artwork == o.artwork;
     }
 };
 
@@ -82,13 +84,16 @@ struct ShelfRenderState {
     LibraryHeaderState library;
     ShelfSheet sheet;
     ShelfNotice notice;
+    int theme = 0;      ///< shelf::themeInfo index.
+    std::string clock;  ///< "9:41 PM"; empty hides the clock.
 
     bool operator==(const ShelfRenderState& o) const {
         return cards == o.cards && selectedIndex == o.selectedIndex &&
                hostName == o.hostName && loading == o.loading &&
                crossIsAccept == o.crossIsAccept &&
                connectedControllersMask == o.connectedControllersMask &&
-               library == o.library && sheet == o.sheet && notice == o.notice;
+               library == o.library && sheet == o.sheet && notice == o.notice &&
+               theme == o.theme && clock == o.clock;
     }
 };
 
@@ -135,10 +140,17 @@ private:
     void drawNotice(const ShelfRenderState& s, ps4::UiCompositor& comp);
 
     ps4::FontRasterizer* m_fonts = nullptr;
-    ps4::CpuImage m_bgImg;
     ps4::CpuImage m_atlasImg;
     ps4::CpuImage m_controllerImg;
     std::map<std::pair<const uint8_t*, int>, Scaled> m_artCache;
+
+    /// Theme backdrop with the focused game's cover glowing behind the hero.
+    /// Rebuilt only when the theme or the focused cover changes.
+    void composeBackdrop(const ShelfRenderState& s, ps4::UiCompositor& comp);
+    std::vector<uint8_t> m_backdrop;
+    const uint8_t* m_backdropArt = nullptr;
+    uint32_t m_backdropSample = 0;
+    int m_backdropTheme = -1;
     ps4::Rect m_clip{0, 0, 1920, 1080}; ///< Clip for tile drawing.
     bool m_initialized = false;
 };

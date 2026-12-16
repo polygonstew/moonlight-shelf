@@ -28,21 +28,21 @@ struct Status {
 
 Status statusOf(const HostGridCardRenderState& c) {
     if (c.availability == HostGridAvailability::Offline) {
-        return {"Offline", {120, 108, 140}};
+        return {"Offline", mix(P.muted, P.ink, 0.35f)};
     }
     if (c.availability == HostGridAvailability::Stale) {
-        return {"Checking...", kMuted};
+        return {"Checking...", P.muted};
     }
     if (!c.paired) {
-        return {"Not paired yet", kCoral};
+        return {"Not paired yet", P.accent};
     }
     if (c.appRunning) {
-        return {"Playing a game", kMint};
+        return {"Playing a game", P.live};
     }
     if (c.availability == HostGridAvailability::ManuallyAdded) {
-        return {"Added by address", kMuted};
+        return {"Added by address", P.muted};
     }
-    return {"Ready", kMint};
+    return {"Ready", P.live};
 }
 
 } // namespace
@@ -63,7 +63,6 @@ bool HostGridRenderer::initialize(ps4::FontRasterizer* fonts) {
         return false;
     }
     m_fonts = fonts;
-    loadPng("/app0/assets/images/moonlight_bg.png", m_bgImg);
     loadPng("/app0/assets/images/ui_atlas.png", m_atlasImg);
     loadPng("/app0/assets/images/controller.png", m_controllerImg);
     m_initialized = true;
@@ -71,7 +70,7 @@ bool HostGridRenderer::initialize(ps4::FontRasterizer* fonts) {
 }
 
 void HostGridRenderer::shutdown() {
-    for (ps4::CpuImage* img : {&m_bgImg, &m_atlasImg, &m_controllerImg}) {
+    for (ps4::CpuImage* img : {&m_atlasImg, &m_controllerImg}) {
         free(img->rgba);
         *img = ps4::CpuImage();
     }
@@ -96,9 +95,10 @@ void HostGridRenderer::renderFull(const HostGridRenderState& s, ps4::UiComposito
     if (!m_fonts) {
         return;
     }
-    drawBackdrop(comp, m_bgImg);
-    text(comp, Face::Title, "Your PCs", kMargin, 100.0f, kCream);
-    drawControllerIndicators(comp, m_controllerImg, s.connectedControllersMask);
+    useTheme(s.theme);
+    drawBackdrop(comp, themeBackground());
+    text(comp, Face::Title, "Your PCs", kMargin, 100.0f, P.text);
+    drawCorner(comp, *m_fonts, m_controllerImg, s.connectedControllersMask, s.clock);
 
     const int count = static_cast<int>(s.hosts.size());
     if (count == 0) {
@@ -112,10 +112,10 @@ void HostGridRenderer::renderFull(const HostGridRenderState& s, ps4::UiComposito
         const int rows = (count + kColumns - 1) / kColumns;
         if (rows > kVisibleRows) {
             const int trackY = kCardsY, trackH = kVisibleRows * kRowPitch - (kRowPitch - kCardH);
-            fillRound(comp, kScreen, 1816, trackY, 4, trackH, 2, kCream, 40);
+            fillRound(comp, kScreen, 1816, trackY, 4, trackH, 2, P.text, 40);
             const int thumbH = trackH * kVisibleRows / rows;
             const int thumbY = trackY + (trackH - thumbH) * first / (rows - kVisibleRows);
-            fillRound(comp, kScreen, 1816, thumbY, 4, thumbH, 2, kCream, 200);
+            fillRound(comp, kScreen, 1816, thumbY, 4, thumbH, 2, P.text, 200);
         }
     }
     drawLegend(s, comp);
@@ -131,29 +131,29 @@ void HostGridRenderer::drawCard(const HostGridCardRenderState& card, int x, int 
     } else {
         fillRound(comp, kScreen, x, y + 5, kCardW, kCardH, 20, {0, 0, 0}, 70);
     }
-    fillRound(comp, kScreen, x, y, kCardW, kCardH, 20, kPanel, card.selected ? 250 : 225);
+    fillRound(comp, kScreen, x, y, kCardW, kCardH, 20, P.panel, card.selected ? 250 : 225);
 
     // A small monitor. When the PC is awake its screen shows the moonset.
     const int sw = 220, sh = 132, sx = x + (kCardW - sw) / 2, sy = y + 34;
-    const Rgb bezel = awake ? Rgb{228, 216, 232} : Rgb{86, 74, 108};
+    const Rgb bezel = awake ? mix(P.text, P.muted, 0.3f) : mix(P.muted, P.ink, 0.55f);
     fillRound(comp, kScreen, sx, sy, sw, sh, 14, bezel, 255);
     const int ix = sx + 9, iy = sy + 9, iw = sw - 18, ih = sh - 18;
     if (awake) {
-        fillGradientRound(comp, kScreen, ix, iy, iw, ih, 7, {38, 26, 70}, {150, 66, 100});
+        fillGradientRound(comp, kScreen, ix, iy, iw, ih, 7, P.artTop, P.artBottom);
         const int horizon = iy + ih * 64 / 100, r = 30, cx = ix + iw / 2;
         Clip sky{ix, iy, ix + iw, horizon};
-        fillRound(comp, sky, cx - r, horizon - r, 2 * r, 2 * r, r, kCoral, 235);
-        fillRound(comp, kScreen, ix, horizon, iw, ih - (horizon - iy), 0, {28, 18, 48}, 255);
-        fillRound(comp, kScreen, ix + 4, horizon - 1, iw - 8, 2, 1, kCream, 170);
+        fillRound(comp, sky, cx - r, horizon - r, 2 * r, 2 * r, r, P.accent, 235);
+        fillRound(comp, kScreen, ix, horizon, iw, ih - (horizon - iy), 0, mix(P.ink, P.artTop, 0.5f), 255);
+        fillRound(comp, kScreen, ix + 4, horizon - 1, iw - 8, 2, 1, P.text, 170);
     } else {
-        fillRound(comp, kScreen, ix, iy, iw, ih, 7, {16, 12, 32}, 255);
+        fillRound(comp, kScreen, ix, iy, iw, ih, 7, P.ink, 255);
     }
     fillRound(comp, kScreen, x + kCardW / 2 - 14, sy + sh, 28, 18, 0, bezel, 255);
     fillRound(comp, kScreen, x + kCardW / 2 - 58, sy + sh + 18, 116, 10, 5, bezel, 255);
 
     const std::string name = truncateTextWithEllipsis(f, Face::Bold, card.name.c_str(),
                                                       kCardW - 56.0f);
-    text(comp, Face::Bold, name, x + 28.0f, y + 238.0f, awake ? kCream : kMuted);
+    text(comp, Face::Bold, name, x + 28.0f, y + 238.0f, awake ? P.text : P.muted);
 
     const Status st = statusOf(card);
     fillRound(comp, kScreen, x + 28, y + 262, 12, 12, 6, st.color, 255);
@@ -163,9 +163,9 @@ void HostGridRenderer::drawCard(const HostGridCardRenderState& card, int x, int 
 void HostGridRenderer::drawEmpty(ps4::UiCompositor& comp) {
     ps4::FontRasterizer& f = *m_fonts;
     const int w = 1000, x = (1920 - w) / 2, y = 330;
-    fillRound(comp, kScreen, x, y, w, 300, 24, kPanel, 225);
-    fillRound(comp, kScreen, x + 60, y + 56, 64, 6, 3, kCoral, 255);
-    text(comp, Face::Title, "Looking for your PCs...", x + 60.0f, y + 130.0f, kCream);
+    fillRound(comp, kScreen, x, y, w, 300, 24, P.panel, 225);
+    fillRound(comp, kScreen, x + 60, y + 56, 64, 6, 3, P.accent, 255);
+    text(comp, Face::Title, "Looking for your PCs...", x + 60.0f, y + 130.0f, P.text);
     const std::vector<std::string> lines = wrap(
         f, Face::Regular,
         "Start Sunshine or Apollo on your PC. It shows up here by itself, "
@@ -173,7 +173,7 @@ void HostGridRenderer::drawEmpty(ps4::UiCompositor& comp) {
         w - 120.0f, 3);
     float ty = y + 190.0f;
     for (const std::string& line : lines) {
-        text(comp, Face::Regular, line, x + 60.0f, ty, kMuted);
+        text(comp, Face::Regular, line, x + 60.0f, ty, P.muted);
         ty += 40.0f;
     }
 }

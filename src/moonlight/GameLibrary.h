@@ -25,6 +25,7 @@ struct GameStats {
     bool favorite = false;
     uint32_t playCount = 0;
     uint64_t lastPlayed = 0; ///< Launch sequence number; 0 = never.
+    int64_t  lastTime = 0;   ///< UTC seconds of the last play; 0 = unknown.
 };
 
 class GameLibrary {
@@ -36,7 +37,7 @@ public:
 
     GameStats stats(const std::string& hostKey, ApplicationId id) const;
     void toggleFavorite(const std::string& hostKey, ApplicationId id);
-    void recordLaunch(const std::string& hostKey, ApplicationId id);
+    void recordLaunch(const std::string& hostKey, ApplicationId id, int64_t nowUtc = 0);
 
     std::vector<ApplicationInfo> view(const std::string& hostKey,
                                       const std::vector<ApplicationInfo>& apps,

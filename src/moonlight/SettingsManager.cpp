@@ -243,6 +243,20 @@ bool SettingsManager::initialize() {
             continue;
         }
 
+        // --- theme --------------------------------------------------------
+        // Optional key: a Shelf theme id. Unknown ids fall back to Moonset
+        // when drawn, so any short word is accepted here.
+        if (strncmp(key, "theme", keyLen) == 0 && keyLen == 5) {
+            std::string v(value);
+            while (!v.empty() && (v.back() == '\r' || v.back() == '\n' || v.back() == ' ')) {
+                v.pop_back();
+            }
+            if (!v.empty() && v.size() < 32) {
+                m_impl->settings.theme = v;
+            }
+            continue;
+        }
+
         // --- stream_statistics ---------------------------------------------
         // Optional key. Missing key → default (Off). Known values: 0 or 1.
         // Unknown/corrupt value → default (Off). Never fails settings loading.
@@ -422,6 +436,7 @@ bool SettingsManager::save() {
     fprintf(f, "codec=%d\n", codec);
     fprintf(f, "quit_app_on_stream_exit=%d\n", quitOnExit);
     fprintf(f, "presentation_style=%s\n", presentation);
+    fprintf(f, "theme=%s\n", m_impl->settings.theme.c_str());
     fprintf(f, "stream_statistics=%d\n", streamStats);
     fprintf(f, "mute_host_speakers=%d\n", muteHost);
     fprintf(f, "optimize_game_settings=%d\n", optimize);

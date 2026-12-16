@@ -76,6 +76,7 @@
 #include "ui/HelpRenderer.h"
 #include "ui/AppListRenderer.h"
 #include "ui/ShelfRenderer.h"
+#include "ui/ShelfThemes.h"
 #include "ui/SettingsRenderer.h"
 #include "ui/ModalRenderer.h"
 #include "ui/AddHostRenderer.h"
@@ -86,7 +87,8 @@
 
 // --- OpenOrbis SDK headers (private to this translation unit) -----------------------
 #include <orbis/libkernel.h>   // sceKernelGetProcessTime
-#include <orbis/SystemService.h> // sceSystemServiceHideSplashScreen
+#include <orbis/SystemService.h> // sceSystemServiceHideSplashScreen, ParamGetInt
+#include <ctime>
 
 #include <atomic>
 #include <pthread.h>
@@ -779,6 +781,8 @@ AppResult MoonlightApp::initialize() {
     if (m_ui && m_settingsManager) {
         m_ui->setPresentationStyle(
             m_settingsManager->settings().presentationStyle);
+        m_ui->setTheme(ui::shelf::themeIndexForId(
+            m_settingsManager->settings().theme.c_str()));
         m_ui->setShowQuitAppDialog(
             m_settingsManager->settings().showQuitAppDialog);
     }
@@ -1866,6 +1870,26 @@ void MoonlightApp::update(float deltaTime) {
             m_ui->setGridColumns(m_hostGridRenderer->columns(),
                                  m_appGridRenderer->columns());
         }
+        // The console clock for the top bar and "last played" lines. The
+        // time zone, summer time and 12/24-hour choice come from the PS4's
+        // own settings, read once.
+        if (!m_clockParamsRead) {
+            int32_t zone = 0, summer = 0, format = 0;
+            if (sceSystemServiceParamGetInt(ORBIS_SYSTEM_SERVICE_PARAM_ID_TIME_ZONE, &zone) == 0) {
+                m_utcOffsetSeconds = zone * 60;
+            }
+            if (sceSystemServiceParamGetInt(ORBIS_SYSTEM_SERVICE_PARAM_ID_SUMMERTIME, &summer) == 0 &&
+                summer) {
+                m_utcOffsetSeconds += 3600;
+            }
+            if (sceSystemServiceParamGetInt(ORBIS_SYSTEM_SERVICE_PARAM_ID_TIME_FORMAT, &format) == 0) {
+                m_clock24h = format == ORBIS_SYSTEM_PARAM_TIME_FORMAT_24HOUR;
+            }
+            m_clockParamsRead = true;
+            printf("[moonlight] clock: utc offset %d s, %s\n", m_utcOffsetSeconds,
+                   m_clock24h ? "24-hour" : "12-hour");
+        }
+        m_ui->setClock(static_cast<int64_t>(time(nullptr)), m_utcOffsetSeconds, m_clock24h);
 
         ui::UiInput uiInput;
         if (m_input && m_input->isInitialized()) {
@@ -1881,6 +1905,8 @@ void MoonlightApp::update(float deltaTime) {
             uiInput.touchpadPressed = m_input->isTouchpadJustPressed();
             uiInput.l1Pressed = m_input->isL1JustPressed();
             uiInput.r1Pressed = m_input->isR1JustPressed();
+            uiInput.l2Pressed = m_input->isL2JustPressed();
+            uiInput.r2Pressed = m_input->isR2JustPressed();
             uiInput.l3Pressed = m_input->isL3JustPressed();
         }
         m_ui->processInput(uiInput);
@@ -3919,6 +3945,8 @@ void MoonlightApp::handleResetMoonlight() {
         if (m_ui) {
             m_ui->setPresentationStyle(
                 m_settingsManager->settings().presentationStyle);
+            m_ui->setTheme(ui::shelf::themeIndexForId(
+                m_settingsManager->settings().theme.c_str()));
             m_ui->setShowQuitAppDialog(
                 m_settingsManager->settings().showQuitAppDialog);
             // Keep the HEVC availability gate consistent (isPro() is
@@ -6195,6 +6223,7 @@ void MoonlightApp::openSettingsOverlay() {
     view.quitAppOnStreamExit = s.quitAppOnStreamExit;
     view.presentationStyleIndex =
         (s.presentationStyle == ml::PresentationStyle::Grid) ? 1 : 0;
+    view.themeIndex = ui::shelf::themeIndexForId(s.theme.c_str());
     view.streamStatisticsEnabled = s.streamStatisticsEnabled;
     view.muteHostSpeakers = s.muteHostSpeakers;
     view.optimizeGameSettings = s.optimizeGameSettings;
@@ -6243,6 +6272,7 @@ void MoonlightApp::closeSettingsOverlay(const ui::SettingsViewState& edited) {
     s.presentationStyle = (edited.presentationStyleIndex == 0)
                               ? ml::PresentationStyle::PlayStation
                               : ml::PresentationStyle::Grid;
+    s.theme = ui::shelf::themeId(edited.themeIndex);
     s.streamStatisticsEnabled = edited.streamStatisticsEnabled;
     s.muteHostSpeakers = edited.muteHostSpeakers;
     s.optimizeGameSettings = edited.optimizeGameSettings;
@@ -6263,6 +6293,7 @@ void MoonlightApp::closeSettingsOverlay(const ui::SettingsViewState& edited) {
     // Host/App List renders in the committed mode.
     if (m_ui) {
         m_ui->setPresentationStyle(s.presentationStyle);
+        m_ui->setTheme(ui::shelf::themeIndexForId(s.theme.c_str()));
         m_ui->setShowQuitAppDialog(s.showQuitAppDialog);
     }
 

@@ -8,6 +8,7 @@
 #include "platform/ps4/UiCompositor.h"
 #include "ui/ShelfRenderer.h"
 #include "ui/HostGridRenderer.h"
+#include "ui/ShelfThemes.h"
 
 static void shot(ui::ShelfRenderer& shelf, ps4::UiCompositor& comp,
                  const ui::ShelfRenderState& state, const std::string& path) {
@@ -40,6 +41,7 @@ int main(int argc, char** argv) {
     ui::ShelfRenderState s;
     s.hostName = "Living Room PC";
     s.connectedControllersMask = 3;
+    s.clock = "9:41 PM";
     auto add = [&](const char* title, const ps4::CpuPngImage* img) {
         ui::ShelfCard c;
         c.id = static_cast<ml::ApplicationId>(s.cards.size() + 1);
@@ -56,6 +58,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 10; ++i) add(titles[i], &art[(i + 4) % 10]); // a longer shelf
     s.cards[3].favorite = true;
     s.cards[3].playCount = 14;
+    s.cards[3].lastPlayed = "yesterday";
     s.cards[1].favorite = true;
     s.cards[1].playCount = 6;
     s.cards[6].running = true;
@@ -88,10 +91,19 @@ int main(int argc, char** argv) {
     select(s, 0);
     shot(shelf, comp, s, out + "/fallback.ppm");
 
+    // The library in every theme (montaged into themes.png by run.sh).
+    select(s, 3);
+    for (int t = 0; t < ui::shelf::kThemeCount; ++t) {
+        s.theme = t;
+        shot(shelf, comp, s, out + "/theme-" + ui::shelf::themeId(t) + ".ppm");
+    }
+    s.theme = 0;
+
     ui::HostGridRenderer hosts;
     hosts.initialize(&fonts);
     ui::HostGridRenderState h;
     h.connectedControllersMask = 3;
+    h.clock = "9:41 PM";
     const char* pcs[] = {"Living Room PC", "GeekBox", "Office Laptop"};
     for (int i = 0; i < 3; ++i) {
         ui::HostGridCardRenderState c;

@@ -99,6 +99,56 @@ int main() {
     assert(s.library.sort == ml::LibrarySort::Name && s.cards[1].title == "Hedgewars");
     assert(s.cards[s.selectedIndex].id == 101); // focus follows the game, not the slot
 
+    // L2/R2 jump a screen of covers, clamped to the ends.
+    PRESS(l2Pressed);
+    assert(state().selectedIndex == 0);
+    PRESS(r2Pressed);
+    assert(state().selectedIndex == 4);
+
+    // The clock and the "last played" words.
+    const int64_t t = 1765000000; // 2025-12-06 05:46 UTC
+    assert(formatClock(t, -5 * 3600, false) == "12:46 AM");
+    assert(formatClock(t, -5 * 3600, true) == "00:46");
+    assert(formatClock(t, 8 * 3600, false) == "1:46 PM");
+    assert(formatClock(0, 0, false).empty());
+    assert(lastPlayedText(t, t, 0) == "today");
+    assert(lastPlayedText(t - 86400, t, 0) == "yesterday");
+    assert(lastPlayedText(t - 3 * 86400, t, 0) == "3 days ago");
+    assert(lastPlayedText(t - 20 * 86400, t, 0) == "2 weeks ago");
+    assert(lastPlayedText(0, t, 0).empty());
+    ui_.setClock(t, -5 * 3600, false);
+    assert(state().clock == "12:46 AM");
+
+    // Settings "Look" (row 6) walks the six themes, then Classic CrossBar,
+    // then back round to the first theme, all live.
+    PRESS(optionsPressed);
+    assert(ui_.isSettingsOpen());
+    {
+        UiIntent open;
+        assert(ui_.pollIntent(open) && open.type == UiIntentType::OpenSettings);
+        SettingsViewState view; // what the app fills in from settings.ini
+        view.presentationStyleIndex = 1;
+        view.themeIndex = 0;
+        ui_.setSettingsView(view);
+    }
+    for (int i = 0; i < 6; ++i) PRESS(downPressed);
+    PRESS(rightPressed);
+    assert(state().theme == 1);
+    for (int i = 0; i < 4; ++i) PRESS(rightPressed);
+    assert(state().theme == 5 && ui_.presentationStyle() == ml::PresentationStyle::Grid);
+    PRESS(rightPressed);
+    assert(ui_.presentationStyle() == ml::PresentationStyle::PlayStation);
+    PRESS(rightPressed);
+    assert(state().theme == 0 && ui_.presentationStyle() == ml::PresentationStyle::Grid);
+    PRESS(leftPressed);
+    assert(ui_.presentationStyle() == ml::PresentationStyle::PlayStation);
+    PRESS(rightPressed);
+    PRESS(backPressed);
+    assert(!ui_.isSettingsOpen());
+    UiIntent closed;
+    while (ui_.pollIntent(closed)) {
+    }
+
     // Empty Favorites after unfavoriting: Square in the Favorites tab.
     PRESS(r1Pressed);
     s = state();

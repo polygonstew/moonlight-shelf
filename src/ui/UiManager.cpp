@@ -32,6 +32,7 @@
 // ===============================================================================
 
 #include "UiManager.h"
+#include "ShelfThemes.h"
 
 #include "UiStrings.h"
 #include "StreamBitrateLut.h"   // ui::autoBitrateIndexFor / clampResolutionForCodec
@@ -288,6 +289,10 @@ struct UiManager::Impl {
     ml::LibraryTab libraryTab = ml::LibraryTab::All;
     ml::LibrarySort librarySort = ml::LibrarySort::HostOrder;
     std::vector<ml::ApplicationInfo> allApps; ///< Unfiltered; appListView holds the visible ones.
+    int theme = 0; ///< Shelf theme index; follows the Settings "Look" row live.
+    int64_t nowUtc = 0;      ///< Console clock (0 until the app sets it).
+    int utcOffset = 0;       ///< Local offset from UTC, seconds.
+    std::string clockText;   ///< "9:41 PM" or "21:41"; empty when unknown.
     void rebuildAppView();
 
     // Shelf overlays: the Triangle game menu and problem notices.
@@ -759,7 +764,7 @@ void UiManager::beginStreamSession(uint64_t nowMs, bool statsEnabledForSession) 
     }
     // Count a play only once the stream is really up.
     m_impl->library.recordLaunch(m_impl->appListView.hostKey,
-                                 m_impl->selectedAppId);
+                                 m_impl->selectedAppId, m_impl->nowUtc);
     m_impl->library.save(kLibraryPath);
     m_impl->streamSessionActive = true;
     // The exit hint countdown is NOT started here. It is armed by
@@ -960,6 +965,66 @@ void UiManager::setConnectedControllers(uint8_t mask) {
 void UiManager::setLocalIpAddress(const std::string& ip) {
     if (m_impl) {
         m_impl->localIpAddress = ip;
+    }
+}
+
+std::string formatClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24) {
+    if (nowUtc <= 0) {
+        return std::string();
+    }
+    const int64_t local = nowUtc + utcOffsetSeconds;
+    const int minutes = static_cast<int>(((local % 86400) + 86400) % 86400 / 60);
+    const int h = minutes / 60, m = minutes % 60;
+    char buf[16];
+    if (hour24) {
+        snprintf(buf, sizeof(buf), "%02d:%02d", h, m);
+    } else {
+        snprintf(buf, sizeof(buf), "%d:%02d %s", (h + 11) % 12 + 1, m, h < 12 ? "AM" : "PM");
+    }
+    return buf;
+}
+
+std::string lastPlayedText(int64_t thenUtc, int64_t nowUtc, int utcOffsetSeconds) {
+    if (thenUtc <= 0 || nowUtc <= 0 || thenUtc > nowUtc + 3600) {
+        return std::string();
+    }
+    auto day = [&](int64_t t) {
+        const int64_t local = t + utcOffsetSeconds;
+        return local >= 0 ? local / 86400 : (local - 86399) / 86400;
+    };
+    const int64_t days = std::max<int64_t>(0, day(nowUtc) - day(thenUtc));
+    char buf[32];
+    if (days == 0) {
+        return "today";
+    } else if (days == 1) {
+        return "yesterday";
+    } else if (days < 7) {
+        snprintf(buf, sizeof(buf), "%d days ago", static_cast<int>(days));
+    } else if (days < 14) {
+        return "last week";
+    } else if (days < 60) {
+        snprintf(buf, sizeof(buf), "%d weeks ago", static_cast<int>(days / 7));
+    } else if (days < 730) {
+        snprintf(buf, sizeof(buf), "%d months ago", static_cast<int>(days / 30));
+    } else {
+        return "years ago";
+    }
+    return buf;
+}
+
+void UiManager::setClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24) {
+    if (!m_impl) {
+        return;
+    }
+    m_impl->nowUtc = nowUtc;
+    m_impl->utcOffset = utcOffsetSeconds;
+    m_impl->clockText = formatClock(nowUtc, utcOffsetSeconds, hour24);
+}
+
+void UiManager::setTheme(int themeIndex) {
+    if (m_impl) {
+        m_impl->theme = themeIndex;
+        m_impl->settingsView.themeIndex = themeIndex;
     }
 }
 
@@ -1234,6 +1299,8 @@ bool UiManager::buildHostGridRenderState(HostGridRenderState& out) const {
     }
 
     HostGridRenderState state;
+    state.theme = m_impl->theme;
+    state.clock = m_impl->clockText;
     state.selectedIndex = m_impl->selectedHostIndex;
     state.crossIsAccept = m_impl->crossIsAccept;
     state.connectedControllersMask = m_impl->connectedControllersMask;
@@ -1330,6 +1397,8 @@ bool UiManager::buildShelfRenderState(ShelfRenderState& out) const {
     const Impl& im = *m_impl;
 
     ShelfRenderState state;
+    state.theme = im.theme;
+    state.clock = im.clockText;
     state.selectedIndex = im.selectedAppIndex;
     state.hostName = im.appListView.hostName;
     state.loading = im.appListView.state == ml::ApplicationCatalogState::Loading ||
@@ -1355,6 +1424,9 @@ bool UiManager::buildShelfRenderState(ShelfRenderState& out) const {
         card.title = app.name;
         card.favorite = g.favorite;
         card.playCount = g.playCount;
+        if (static_cast<int>(i) == im.selectedAppIndex) { // only the hero shows it
+            card.lastPlayed = lastPlayedText(g.lastTime, im.nowUtc, im.utcOffset);
+        }
         card.running = app.running;
         card.connecting = app.connecting;
         card.waitingToLaunch = app.waitingToLaunch;
@@ -1469,8 +1541,10 @@ bool UiManager::buildSettingsRenderState(SettingsRenderState& out) const {
     addRow("Stream Statistics",
            m_impl->settingsView.streamStatisticsEnabled ? "On" : "Off",
            true, 5);
-    addRow("Presentation Style",
-           m_impl->settingsView.presentationStyleIndex == 0 ? "CrossBar" : "Grid",
+    addRow("Look",
+           m_impl->settingsView.presentationStyleIndex == 0
+               ? "Classic CrossBar"
+               : shelf::themeName(m_impl->settingsView.themeIndex),
            true, 6);
     addRow("Show Quit App Dialog",
            m_impl->settingsView.showQuitAppDialog ? "On" : "Off",
@@ -2298,7 +2372,14 @@ void UiManager::processInput(const UiInput& input) {
 
         int newIndex = m_impl->selectedAppIndex;
 
-        if (m_impl->presentationStyle == ml::PresentationStyle::PlayStation) {
+        // L2/R2 jump a whole screen of covers (three rows of the shelf).
+        if (input.l2Pressed || input.r2Pressed) {
+            const int page = m_impl->presentationStyle == ml::PresentationStyle::PlayStation
+                                 ? 6
+                                 : std::max(1, m_impl->appGridColumns) * 3;
+            newIndex += input.r2Pressed ? page : -page;
+            newIndex = std::max(0, std::min(itemCount - 1, newIndex));
+        } else if (m_impl->presentationStyle == ml::PresentationStyle::PlayStation) {
             if (input.leftPressed && newIndex > 0) {
                 newIndex--;
             }
@@ -2710,14 +2791,25 @@ void UiManager::Impl::cycleSettingsRow(int rowIndex, int direction) {
     case 5:
         settingsView.streamStatisticsEnabled = !settingsView.streamStatisticsEnabled;
         break;
-    case 6:
-        settingsView.presentationStyleIndex =
-            (settingsView.presentationStyleIndex == 0) ? 1 : 0;
+    case 6: {
+        // "Look": the Shelf themes in order, then the classic CrossBar.
+        const int looks = shelf::kThemeCount + 1;
+        int look = settingsView.presentationStyleIndex == 0 ? shelf::kThemeCount
+                                                            : settingsView.themeIndex;
+        look = (look + (step < 0 ? looks - 1 : 1)) % looks;
+        if (look == shelf::kThemeCount) {
+            settingsView.presentationStyleIndex = 0;
+        } else {
+            settingsView.presentationStyleIndex = 1;
+            settingsView.themeIndex = look;
+            theme = look;
+        }
         presentationStyle =
             (settingsView.presentationStyleIndex == 0)
                 ? ml::PresentationStyle::PlayStation
                 : ml::PresentationStyle::Grid;
         break;
+    }
     case 7:
         settingsView.showQuitAppDialog = !settingsView.showQuitAppDialog;
         break;

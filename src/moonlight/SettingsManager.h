@@ -32,6 +32,7 @@
 #define MOONLIGHT_SETTINGS_MANAGER_H
 
 #include <cstdint>
+#include <string>
 
 namespace ml {
 
@@ -107,6 +108,8 @@ struct Settings {
     StreamCodec      codec      = StreamCodec::Auto;
     bool             quitAppOnStreamExit = false;
     PresentationStyle presentationStyle = PresentationStyle::Grid;
+    /// Shelf theme id (ui::shelf::kThemeNames), e.g. "moonset".
+    std::string      theme = "moonset";
     /// When enabled, a non-interactive statistics overlay is shown during an
     /// active stream after the 3-second exit hint expires. Default Off.
     bool             streamStatisticsEnabled = false;

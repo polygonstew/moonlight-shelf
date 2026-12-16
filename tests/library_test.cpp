@@ -42,6 +42,20 @@ int main() {
     assert(!again.stats("pc", 3).favorite);
     remove("library_test.txt");
 
+    // Play times survive a save, and a 2.0x file without them still loads.
+    GameLibrary timed;
+    timed.recordLaunch("pc", 7, 1765000000);
+    assert(timed.save("library_test.txt"));
+    GameLibrary timedAgain;
+    timedAgain.load("library_test.txt");
+    assert(timedAgain.stats("pc", 7).lastTime == 1765000000);
+    FILE* old = fopen("library_test.txt", "w");
+    fputs("pc 9 1 3 12\n", old);
+    fclose(old);
+    timedAgain.load("library_test.txt");
+    assert(timedAgain.stats("pc", 9).playCount == 3 && timedAgain.stats("pc", 9).lastTime == 0);
+    remove("library_test.txt");
+
     again.load("does-not-exist");
     assert(again.stats("pc", 1).playCount == 0);
     puts("library: ok");

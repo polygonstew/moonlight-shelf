@@ -19,5 +19,9 @@ for f in "$work"/*.ppm; do
     python3 -I -c 'import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])' \
         "$f" "$root/docs/screenshots/$n.png"
 done
+cd "$root/docs/screenshots"
+magick montage theme-moonset.png theme-midnight.png theme-synthwave.png theme-aurora.png \
+    theme-ember.png theme-mono.png -tile 3x2 -geometry 640x360+4+4 -background '#0b0918' themes.png
+rm -f theme-*.png
 rm -rf "$work"
 echo "wrote docs/screenshots/"

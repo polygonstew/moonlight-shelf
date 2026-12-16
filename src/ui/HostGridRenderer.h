@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "platform/ps4/UiCompositor.h" // ps4::UiCompositor, ps4::CpuImage
+#include "ShelfRenderer.h"              // ui::ShelfSheet
 
 namespace ps4 {
 class FontRasterizer;
@@ -32,10 +33,13 @@ struct HostGridCardRenderState {
     HostGridAvailability availability = HostGridAvailability::Offline;
     bool appRunning = false;
     bool selected = false;
+    bool canWake = false; ///< The PC's MAC is known, so Wake-on-LAN can be sent.
+    bool waking = false;  ///< A wake packet was sent recently.
 
     bool operator==(const HostGridCardRenderState& o) const {
         return name == o.name && paired == o.paired && availability == o.availability &&
-               appRunning == o.appRunning && selected == o.selected;
+               appRunning == o.appRunning && selected == o.selected &&
+               canWake == o.canWake && waking == o.waking;
     }
 };
 
@@ -44,9 +48,13 @@ struct HostGridRenderState {
     int selectedIndex = -1;               ///< Index into `hosts` (-1 = none).
     bool crossIsAccept = true;            ///< System Enter Button Assignment.
     uint8_t connectedControllersMask = 1; ///< Bit 0 = P1, etc.
+    int theme = 0;                        ///< shelf::themeInfo index.
+    std::string clock;                    ///< "9:41 PM"; empty hides the clock.
+    ShelfSheet sheet;                     ///< The Triangle PC menu.
 
     bool operator==(const HostGridRenderState& o) const {
-        return hosts == o.hosts && selectedIndex == o.selectedIndex &&
+        return hosts == o.hosts && selectedIndex == o.selectedIndex && theme == o.theme &&
+               clock == o.clock && sheet == o.sheet &&
                crossIsAccept == o.crossIsAccept &&
                connectedControllersMask == o.connectedControllersMask;
     }
@@ -80,7 +88,6 @@ private:
 
     ps4::FontRasterizer* m_fonts = nullptr;
     ps4::CpuImage m_atlasImg;
-    ps4::CpuImage m_bgImg;
     ps4::CpuImage m_controllerImg;
     bool m_initialized = false;
 };
