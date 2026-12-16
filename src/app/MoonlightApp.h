@@ -591,6 +591,30 @@ private:
     bool m_streamActive = false;
     /// Timestamp when Options + L3 chord began being held (0 = not held).
     uint64_t m_exitChordHoldStartUs = 0;
+
+    /// In-stream quick menu: hold L3 + R3 (player 1) for half a second.
+    /// While it is open the PC gets a neutral pad and nothing else.
+    struct QuickMenu {
+        bool open = false;
+        int selected = 0;
+        std::vector<std::string> items;
+        std::string title;
+        std::string footer;
+        bool operator==(const QuickMenu& o) const {
+            return open == o.open && selected == o.selected && items == o.items &&
+                   title == o.title && footer == o.footer;
+        }
+    };
+    QuickMenu m_quickMenu;
+    QuickMenu m_prevOverlayQuick;
+    uint64_t m_quickMenuHoldStartUs = 0;
+    bool m_quickMenuNeedsRelease = false; ///< L3/R3 must be let go before it can open again.
+    void openQuickMenu();
+    void closeQuickMenu();
+    void refreshQuickMenuItems();
+    void handleQuickMenuInput();
+    /// Leave the stream like the Options + L3 hold does (quitGame: also quit it on the PC).
+    void leaveStream(bool quitGame);
     /// The decoded frame currently held for presentation (main-thread owned).
     /// Released and re-acquired each render() while streaming.
     ml::DecodedVideoFrame m_heldDecodedFrame;

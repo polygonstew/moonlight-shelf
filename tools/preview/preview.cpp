@@ -9,6 +9,8 @@
 #include "ui/ShelfRenderer.h"
 #include "ui/HostGridRenderer.h"
 #include "ui/ShelfThemes.h"
+#include "ui/ShelfDraw.h"
+#include <cstring>
 
 static void shot(ui::ShelfRenderer& shelf, ps4::UiCompositor& comp,
                  const ui::ShelfRenderState& state, const std::string& path) {
@@ -138,5 +140,34 @@ int main(int argc, char** argv) {
     h = ui::HostGridRenderState();
     hosts.renderFull(ui::HostGridRenderState(), comp);
     save(out + "/hosts-empty.ppm");
+
+    // The in-stream quick menu, blended over a "game frame" the way the GPU
+    // does it (straight alpha), so the see-through dim can be checked.
+    {
+        ps4::UiCompositor overlay;
+        overlay.initialize(1920, 1080, &fonts);
+        memset(overlay.pixelsWritable(), 0, static_cast<size_t>(overlay.pitch()) * 1080);
+        ui::shelf::useTheme(0);
+        ui::shelf::dimOverlay(overlay, 140);
+        ui::shelf::drawMenuSheet(overlay, fonts, "SuperTuxKart",
+                                 {"Back to game", "Mouse mode: Off", "Stream stats: Off",
+                                  "Leave stream", "Quit game on PC"},
+                                 0, "On Living Room PC  \xC2\xB7  hold L3 + R3 for this menu", false);
+        const ps4::CpuPngImage& game = art[0];
+        uint8_t* dst = comp.pixelsWritable();
+        for (int y = 0; y < 1080; ++y) {
+            for (int x = 0; x < 1920; ++x) {
+                // Fill the frame from the cover's middle band (stand-in for video).
+                const int sx = x * static_cast<int>(game.width) / 1920;
+                const int sy = static_cast<int>(game.height) / 4 + y * static_cast<int>(game.height) / 2 / 1080;
+                const uint8_t* g = game.rgba + static_cast<size_t>(sy) * game.pitch + sx * 4;
+                const uint8_t* o = overlay.pixels() + static_cast<size_t>(y) * overlay.pitch() + x * 4;
+                uint8_t* d = dst + static_cast<size_t>(y) * comp.pitch() + x * 4;
+                for (int c = 0; c < 3; ++c) d[c] = static_cast<uint8_t>((o[c] * o[3] + g[c] * (255 - o[3])) / 255);
+                d[3] = 255;
+            }
+        }
+        save(out + "/quick-menu.ppm");
+    }
     return 0;
 }

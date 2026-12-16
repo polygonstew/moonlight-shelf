@@ -238,6 +238,9 @@ struct ControllerInputStreaming::Impl {
     // Whether mouse emulation is enabled for the current session. Starts OFF
     // at start() and can be toggled in-stream via Options + TouchPad Click.
     bool mouseEmulationEnabled = false;
+    std::atomic<bool> paused{false};             ///< Quick menu open: send nothing.
+    bool pausedNeutralSent = false;              ///< Input thread only.
+    std::atomic<bool> mouseToggleRequested{false};
 
     // Multi-touch gesture state machine
     enum class TouchMode {
@@ -869,6 +872,31 @@ struct ControllerInputStreaming::Impl {
             return;
         }
 
+        // The quick menu is open: one neutral state per pad, then silence.
+        if (paused.load()) {
+            if (!pausedNeutralSent) {
+                releaseEmulatedMouseButtons();
+                const uint16_t mask = computeActiveGamepadMask();
+                for (int i = 0; i < kMaxControllers; ++i) {
+                    if (controllers[i].wasConnected) {
+                        sendMultiNeutralState(static_cast<short>(i), mask);
+                        controllers[i].havePreviousState = false;
+                    }
+                }
+                pausedNeutralSent = true;
+                cisDiagPrint("[input] paused for the quick menu (neutral sent)");
+            }
+            return;
+        }
+        pausedNeutralSent = false;
+
+        if (mouseToggleRequested.exchange(false)) {
+            mouseEmulationEnabled = !mouseEmulationEnabled;
+            if (!mouseEmulationEnabled) {
+                releaseEmulatedMouseButtons();
+            }
+        }
+
         // Snapshot state for controller 0
         ps4::ControllerState state0;
         bool state0Valid = inputManager->latestControllerState(state0, 0);
@@ -1096,6 +1124,8 @@ void ControllerInputStreaming::shutdown() {
         m_impl->heldKeys[i] = false;
     }
     m_impl->mouseEmulationEnabled = false;
+    m_impl->paused.store(false);
+    m_impl->mouseToggleRequested.store(false);
     m_impl->touchMode = Impl::TouchMode::None;
     m_impl->trackedFingerIds[0] = m_impl->trackedFingerIds[1] = 0;
     m_impl->accPointerX = m_impl->accPointerY = 0.0f;
@@ -1206,6 +1236,8 @@ void ControllerInputStreaming::stop() {
         m_impl->heldKeys[i] = false;
     }
     m_impl->mouseEmulationEnabled = false;
+    m_impl->paused.store(false);
+    m_impl->mouseToggleRequested.store(false);
     m_impl->heldEmulatedMouseButtons = 0;
     m_impl->prevMouseAssistChordHeld = false;
 
@@ -1251,7 +1283,7 @@ void ControllerInputStreaming::update() {
     }
 
     // Keyboard/mouse forwarding runs on the main thread
-    if (m_impl->inputManager) {
+    if (m_impl->inputManager && !m_impl->paused.load()) {
         m_impl->inputManager->pollKeyboard();
         ps4::KeyboardEvent keyEvents[16];
         int nKeys = m_impl->inputManager->takeKeyboardEvents(keyEvents, 16);
@@ -1283,6 +1315,22 @@ bool ControllerInputStreaming::isActive() const {
 
 bool ControllerInputStreaming::isMouseEmulationEnabled() const {
     return m_impl && m_impl->mouseEmulationEnabled;
+}
+
+void ControllerInputStreaming::setPaused(bool paused) {
+    if (m_impl) {
+        m_impl->paused.store(paused);
+    }
+}
+
+bool ControllerInputStreaming::isPaused() const {
+    return m_impl && m_impl->paused.load();
+}
+
+void ControllerInputStreaming::requestMouseEmulationToggle() {
+    if (m_impl) {
+        m_impl->mouseToggleRequested.store(true);
+    }
 }
 
 } // namespace ml

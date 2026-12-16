@@ -595,6 +595,14 @@ public:
     /// redraw when the shown minute changes.
     void setClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24);
 
+    /// Show or hide the in-stream statistics (the quick menu's "Stats" row).
+    /// Returns whether they are now on.
+    bool toggleStreamStatistics();
+    bool streamStatisticsOn() const;
+
+    /// The name of a game on the current PC's shelf ("" when unknown).
+    std::string applicationTitle(ml::ApplicationId id) const;
+
     /// PCs a wake packet was sent to recently; their cards say "Waking up...".
     void setWakingHosts(const std::vector<ml::HostId>& hosts);
 

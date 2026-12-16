@@ -95,9 +95,12 @@ void drawNoticeCard(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::
 /// controllers before it. Returns the x where the corner begins.
 float drawCorner(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::CpuImage& controllerImg,
                  uint8_t controllerMask, const std::string& clock);
+/// See-through dim for the in-stream overlay (keeps straight alpha).
+void dimOverlay(ps4::UiCompositor& comp, int alpha);
 /// A centred menu panel over a dimmed screen: a title and a list of items.
 void drawMenuSheet(ps4::UiCompositor& comp, ps4::FontRasterizer& fonts, const std::string& title,
-                   const std::vector<std::string>& items, int selected);
+                   const std::vector<std::string>& items, int selected,
+                   const std::string& footer = std::string(), bool dim = true);
 
 /// Small controller-button label drawn as a rounded chip, e.g. "L1". Returns its width.
 float chip(ps4::UiCompositor& comp, ps4::FontRasterizer& fonts, const char* label, float x,

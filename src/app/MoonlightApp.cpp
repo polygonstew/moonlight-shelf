@@ -77,6 +77,7 @@
 #include "ui/AppListRenderer.h"
 #include "ui/ShelfRenderer.h"
 #include "ui/ShelfThemes.h"
+#include "ui/ShelfDraw.h"
 #include "platform/ps4/WakeSender.h"
 #include "ui/SettingsRenderer.h"
 #include "ui/ModalRenderer.h"
@@ -1346,6 +1347,36 @@ void MoonlightApp::pollInput() {
         }
     }
 
+    // In-stream quick menu: hold L3 + R3 on player 1 for half a second.
+    if (!m_streamActive && m_quickMenu.open) {
+        closeQuickMenu();
+    }
+    if (m_streamActive && m_controllerInputStreaming &&
+        m_controllerInputStreaming->isActive()) {
+        if (m_quickMenu.open) {
+            handleQuickMenuInput();
+            m_exitChordHoldStartUs = 0;
+            return; // the menu owns the pad; no exit chord while it is open
+        }
+        ps4::ControllerState pad;
+        const bool sticks = m_input->latestControllerState(pad, 0) &&
+                            (pad.buttons & 0x00000002u) &&  // ORBIS_PAD_BUTTON_L3
+                            (pad.buttons & 0x00000004u);    // ORBIS_PAD_BUTTON_R3
+        if (!sticks) {
+            m_quickMenuHoldStartUs = 0;
+            m_quickMenuNeedsRelease = false;
+        } else if (!m_quickMenuNeedsRelease) {
+            const uint64_t now = static_cast<uint64_t>(sceKernelGetProcessTime());
+            if (m_quickMenuHoldStartUs == 0) {
+                m_quickMenuHoldStartUs = now;
+            } else if (now - m_quickMenuHoldStartUs >= 500000u) {
+                m_quickMenuHoldStartUs = 0;
+                openQuickMenu();
+                return;
+            }
+        }
+    }
+
     // Stream-exit chord: Options + L3 held for 1 second on Player 1 while a
     // stream is active. This is the dedicated stream-exit combination. It
     // stops the stream and returns to the App List. Requiring a 1-second hold
@@ -1371,23 +1402,8 @@ void MoonlightApp::pollInput() {
             } else if (now - m_exitChordHoldStartUs >= 1000000u) { // 1.0 second hold
                 m_exitChordHoldStartUs = 0;
                 diagPrint("[input] exit chord held 1s — consumed locally (Options+L3)");
-                // Stop controller forwarding first (sends neutral if usable),
-                // then stop the stream connection.
-                m_controllerInputStreaming->stop();
-                if (m_streamSessionManager) {
-                    m_streamSessionManager->stop();
-                }
-
-                // If quit-on-exit is enabled, request a remote application
-                // quit via the existing ApplicationSessionManager quit path.
-                // Local stream teardown does not depend on the remote quit
-                // succeeding; if it fails, the stream still exits locally and
-                // the existing application-session error handling reports it.
-                if (m_settingsManager &&
-                    m_settingsManager->settings().quitAppOnStreamExit) {
-                    diagPrint("[app] quit-on-exit enabled — requesting remote app quit");
-                    handleQuitApplication(m_streamHostId, m_streamAppId);
-                }
+                leaveStream(m_settingsManager &&
+                            m_settingsManager->settings().quitAppOnStreamExit);
             }
         } else {
             m_exitChordHoldStartUs = 0;
@@ -3173,8 +3189,10 @@ void MoonlightApp::prepareStreamOverlay() {
         }
     }
 
+    const bool quickActive = m_quickMenu.open;
+
     // Track whether any overlay is active this frame.
-    m_overlayActive = baseActive || mouseActive;
+    m_overlayActive = baseActive || mouseActive || quickActive;
 
     // --- Detect whether the overlay content changed ------------------------
     // The overlay must be re-rendered when any of its inputs change. Compare
@@ -3182,6 +3200,9 @@ void MoonlightApp::prepareStreamOverlay() {
     // false) it is always re-rendered.
     bool changed = !m_overlayValid;
     if (screen != m_prevOverlayScreen) {
+        changed = true;
+    }
+    if (!(m_quickMenu == m_prevOverlayQuick)) {
         changed = true;
     }
     if (baseActive && screen == ui::UiScreen::StreamExitHint) {
@@ -3274,6 +3295,9 @@ void MoonlightApp::prepareStreamOverlay() {
         if (mouseActive) {
             clearOverlayRegion(m_mouseEmulationOverlayRenderer->bounds());
         }
+        if (quickActive || m_prevOverlayQuick.open) { // the quick menu dims the whole screen
+            clearOverlayRegion(ps4::Rect{0, 0, static_cast<int>(owidth), static_cast<int>(oheight)});
+        }
 
         if (baseActive && screen == ui::UiScreen::StreamExitHint) {
             if (m_streamExitHintRenderer &&
@@ -3299,7 +3323,15 @@ void MoonlightApp::prepareStreamOverlay() {
             }
         }
 
+        if (quickActive && m_fontRasterizer) {
+            ui::shelf::dimOverlay(*m_overlayCompositor, 140);
+            ui::shelf::drawMenuSheet(*m_overlayCompositor, *m_fontRasterizer, m_quickMenu.title,
+                                     m_quickMenu.items, m_quickMenu.selected, m_quickMenu.footer,
+                                     false);
+        }
+
         // Cache the current states for the next frame's change detection.
+        m_prevOverlayQuick = m_quickMenu;
         m_prevOverlayScreen = screen;
         m_prevOverlayHint = hintState;
         m_prevOverlayStats = statsState;
@@ -3341,6 +3373,7 @@ void MoonlightApp::resetStreamOverlayCache() {
     m_prevOverlayHint = ui::StreamExitHintRenderState();
     m_prevOverlayStats = ui::StreamStatisticsRenderState();
     m_prevOverlayMouse = ui::MouseEmulationRenderState();
+    m_prevOverlayQuick = QuickMenu();
     m_overlayActive = false;
     m_overlayStaged = false;
 
@@ -6908,6 +6941,106 @@ int MoonlightApp::addHostDirtyRects(const ui::AddHostRenderState& prev,
 /// locally-trusted host. When discovery later finds the same host, the
 /// existing entry is reconciled to Online via the existing serviceFqdn
 /// correlation (no duplicate card).
+void MoonlightApp::leaveStream(bool quitGame) {
+    // Stop controller forwarding first (sends neutral if usable), then stop
+    // the stream connection.
+    if (m_quickMenu.open) {
+        closeQuickMenu();
+    }
+    if (m_controllerInputStreaming) {
+        m_controllerInputStreaming->stop();
+    }
+    if (m_streamSessionManager) {
+        m_streamSessionManager->stop();
+    }
+    // A remote quit goes through the usual ApplicationSessionManager path.
+    // Local teardown does not depend on it succeeding; a failure is reported
+    // by the existing application-session error handling.
+    if (quitGame) {
+        diagPrint("[app] leaving the stream and quitting the game on the PC");
+        handleQuitApplication(m_streamHostId, m_streamAppId);
+    }
+}
+
+void MoonlightApp::refreshQuickMenuItems() {
+    const bool mouse = m_controllerInputStreaming && m_controllerInputStreaming->isMouseEmulationEnabled();
+    const bool stats = m_ui && m_ui->streamStatisticsOn();
+    m_quickMenu.items = {"Back to game",
+                         mouse ? "Mouse mode: On" : "Mouse mode: Off",
+                         stats ? "Stream stats: On" : "Stream stats: Off",
+                         "Leave stream",
+                         "Quit game on PC"};
+}
+
+void MoonlightApp::openQuickMenu() {
+    if (m_controllerInputStreaming) {
+        m_controllerInputStreaming->setPaused(true);
+    }
+    m_quickMenu.open = true;
+    m_quickMenu.selected = 0;
+    m_quickMenu.title = m_ui ? m_ui->applicationTitle(m_streamAppId) : std::string();
+    if (m_quickMenu.title.empty()) {
+        m_quickMenu.title = "Streaming";
+    }
+    const ml::Host* host = m_hostManager ? m_hostManager->findHost(m_streamHostId) : nullptr;
+    m_quickMenu.footer = host ? "On " + host->displayName + "  \xC2\xB7  hold L3 + R3 for this menu"
+                              : "Hold L3 + R3 for this menu";
+    refreshQuickMenuItems();
+    diagPrint("[input] quick menu opened (L3+R3); input to the PC paused");
+}
+
+void MoonlightApp::closeQuickMenu() {
+    if (m_controllerInputStreaming) {
+        m_controllerInputStreaming->setPaused(false);
+    }
+    m_quickMenu.open = false;
+    m_quickMenuNeedsRelease = true;
+    m_quickMenuHoldStartUs = 0;
+    diagPrint("[input] quick menu closed; input to the PC resumed");
+}
+
+void MoonlightApp::handleQuickMenuInput() {
+    const int n = static_cast<int>(m_quickMenu.items.size());
+    if (m_input->isUpJustPressed() && m_quickMenu.selected > 0) {
+        --m_quickMenu.selected;
+    }
+    if (m_input->isDownJustPressed() && m_quickMenu.selected + 1 < n) {
+        ++m_quickMenu.selected;
+    }
+    if (m_input->isBackJustPressed()) {
+        closeQuickMenu();
+        return;
+    }
+    if (!m_input->isAcceptJustPressed()) {
+        return;
+    }
+    switch (m_quickMenu.selected) {
+    case 0: // Back to game
+        closeQuickMenu();
+        break;
+    case 1: // Mouse mode: back to the game so it can be used straight away
+        if (m_controllerInputStreaming) {
+            m_controllerInputStreaming->requestMouseEmulationToggle();
+        }
+        closeQuickMenu();
+        break;
+    case 2: // Stream stats: stay in the menu
+        if (m_ui) {
+            m_ui->toggleStreamStatistics();
+        }
+        refreshQuickMenuItems();
+        break;
+    case 3:
+        leaveStream(m_settingsManager && m_settingsManager->settings().quitAppOnStreamExit);
+        break;
+    case 4:
+        leaveStream(true);
+        break;
+    default:
+        break;
+    }
+}
+
 void MoonlightApp::rememberWakeAddress(ml::HostId hostId, const std::string& serverId,
                                        const std::string& mac) {
     const std::string norm = ml::normalizeMacAddress(mac);

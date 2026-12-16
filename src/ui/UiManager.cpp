@@ -1047,6 +1047,34 @@ void UiManager::setClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24) {
     m_impl->clockText = formatClock(nowUtc, utcOffsetSeconds, hour24);
 }
 
+bool UiManager::toggleStreamStatistics() {
+    if (!m_impl) {
+        return false;
+    }
+    m_impl->streamStatsEnabledForSession = !m_impl->streamStatsEnabledForSession;
+    if (m_impl->screen == UiScreen::StreamStatistics && !m_impl->streamStatsEnabledForSession) {
+        m_impl->screen = UiScreen::StreamEmpty;
+    } else if (m_impl->screen == UiScreen::StreamEmpty && m_impl->streamStatsEnabledForSession) {
+        m_impl->screen = UiScreen::StreamStatistics;
+    }
+    return m_impl->streamStatsEnabledForSession;
+}
+
+bool UiManager::streamStatisticsOn() const {
+    return m_impl && m_impl->streamStatsEnabledForSession;
+}
+
+std::string UiManager::applicationTitle(ml::ApplicationId id) const {
+    if (m_impl) {
+        for (const ml::ApplicationInfo& app : m_impl->allApps) {
+            if (app.id == id) {
+                return app.name;
+            }
+        }
+    }
+    return std::string();
+}
+
 void UiManager::setWakingHosts(const std::vector<ml::HostId>& hosts) {
     if (m_impl) {
         m_impl->wakingHosts = hosts;

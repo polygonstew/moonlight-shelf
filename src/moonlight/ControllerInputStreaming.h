@@ -154,6 +154,16 @@ public:
     /// and drive the in-stream mouse emulation state overlay.
     bool isMouseEmulationEnabled() const;
 
+    /// Pause forwarding (the in-stream quick menu is open): the PC gets one
+    /// neutral state per pad, held mouse buttons are released, and nothing
+    /// else is sent until resumed. Safe to call from the main thread.
+    void setPaused(bool paused);
+    bool isPaused() const;
+
+    /// Flip mouse emulation as if Options + TouchPad Click were pressed.
+    /// Applied by the input thread on its next pass.
+    void requestMouseEmulationToggle();
+
 private:
     struct Impl;
     Impl* m_impl;

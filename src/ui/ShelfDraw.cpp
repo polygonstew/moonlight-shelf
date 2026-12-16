@@ -340,10 +340,13 @@ float drawCorner(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::Cpu
 }
 
 void drawMenuSheet(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const std::string& title,
-                   const std::vector<std::string>& items, int selected) {
-    comp.fillRect(0, 0, 1920, 1080, P.ink.r, P.ink.g, P.ink.b, 150);
+                   const std::vector<std::string>& items, int selected, const std::string& footer,
+                   bool dim) {
+    if (dim) {
+        comp.fillRect(0, 0, 1920, 1080, P.ink.r, P.ink.g, P.ink.b, 150);
+    }
     const int w = 620, rowH = 66;
-    const int h = 120 + static_cast<int>(items.size()) * rowH + 40;
+    const int h = 120 + static_cast<int>(items.size()) * rowH + 40 + (footer.empty() ? 0 : 44);
     const int x = (1920 - w) / 2, y = (1080 - h) / 2;
     fillRound(comp, kScreen, x - 2, y - 2, w + 4, h + 4, 26, mix(P.muted, P.panel, 0.4f), 160);
     fillRound(comp, kScreen, x, y, w, h, 24, P.panel, 250);
@@ -360,6 +363,33 @@ void drawMenuSheet(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const std::s
         }
         text(comp, Face::Regular, items[i], x + 48, ry + (rowH - 10 - lineH) / 2 + base,
              sel ? P.ink : P.text);
+    }
+    if (!footer.empty()) {
+        const int fy = y + 120 + static_cast<int>(items.size()) * rowH + 30;
+        text(comp, Face::RegularSmall, footer, x + 48, static_cast<float>(fy), P.muted);
+    }
+}
+
+void dimOverlay(ps4::UiCompositor& comp, int alpha) {
+    // Straight-alpha "over" so the game shows through (the stream overlay is
+    // blended by the GPU with straight alpha).
+    uint8_t* px = comp.pixelsWritable();
+    const size_t pitch = comp.pitch();
+    const uint32_t a = static_cast<uint32_t>(alpha);
+    for (uint32_t y = 0; y < comp.height(); ++y) {
+        uint8_t* row = px + y * pitch;
+        for (uint32_t x = 0; x < comp.width(); ++x) {
+            uint8_t* d = row + x * 4;
+            const uint32_t da = d[3] * (255u - a) / 255u;
+            const uint32_t oa = a + da;
+            if (oa == 0) {
+                continue;
+            }
+            d[0] = static_cast<uint8_t>((P.ink.r * a + d[0] * da) / oa);
+            d[1] = static_cast<uint8_t>((P.ink.g * a + d[1] * da) / oa);
+            d[2] = static_cast<uint8_t>((P.ink.b * a + d[2] * da) / oa);
+            d[3] = static_cast<uint8_t>(oa);
+        }
     }
 }
 
