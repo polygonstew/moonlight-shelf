@@ -172,8 +172,12 @@ constexpr const char* kPlanned = "Planned";
 constexpr const char* kAppName = "Moonlight Shelf for PlayStation 4";
 /// Version label (Settings footer). Used by the Settings panel footer.
 constexpr const char* kVersionLabel = "github.com/polygonstew";
-/// Version number (Settings footer). Used by the Settings panel footer.
-constexpr const char* kVersionNumber = "3.42";
+/// Version number (Settings footer and the update check). The build passes
+/// config/config_pkg's VERSION in as ML_APP_VERSION, so the two never drift.
+#ifndef ML_APP_VERSION
+#define ML_APP_VERSION "0.0.0-dev"
+#endif
+constexpr const char* kVersionNumber = ML_APP_VERSION;
 
 // --- Stream statistics row labels ------------------------------------------
 /// Resolution (statistics row label). Used by the StreamStatistics overlay.

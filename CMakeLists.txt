@@ -147,6 +147,11 @@ add_executable(${ML_TARGET_NAME}.elf ${CLIENT_SRC})
 # macro is defined. Defining _GNU_SOURCE at the target level resolves this for
 # every translation unit (including the new threaded DiscoveryManager).
 target_compile_definitions(${ML_TARGET_NAME}.elf PRIVATE _GNU_SOURCE)
+# The app's own version (Settings footer, update check) comes from config/config_pkg.
+if(NOT ML_APP_VERSION)
+    message(FATAL_ERROR "ML_APP_VERSION is not set; build with make (it passes config/config_pkg VERSION)")
+endif()
+target_compile_definitions(${ML_TARGET_NAME}.elf PRIVATE ML_APP_VERSION="${ML_APP_VERSION}")
 
 # GPU video renderer production path.
 # renderFrame() uses the real video_p.sb NV12→BGRA shader and binds the decoded

@@ -85,7 +85,7 @@ $(PKG_DIR)/sce_sys/param.sfo: config/config_pkg
 eboot.bin: $(BUILD_DIR)/$(PKG_NAME).elf
 	$(TOOLS_DIR)/create-fself -in=$< -out=$(BUILD_DIR)/$(PKG_NAME).oelf --eboot "eboot.bin" --paid 0x3800000000000011
 $(BUILD_DIR)/$(PKG_NAME).elf: $(SRCS) CMakeLists.txt
-	cmake -B $(BUILD_DIR) -DCMAKE_TOOLCHAIN_FILE=$(TOOLCHAIN_FILE) -DML_TARGET_NAME=$(PKG_NAME)
+	cmake -B $(BUILD_DIR) -DCMAKE_TOOLCHAIN_FILE=$(TOOLCHAIN_FILE) -DML_TARGET_NAME=$(PKG_NAME) -DML_APP_VERSION=$(VERSION)
 	cmake --build $(BUILD_DIR)
 
 clean:

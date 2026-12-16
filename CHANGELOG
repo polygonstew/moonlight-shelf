@@ -1,5 +1,6 @@
 Moonlight Shelf V2.01 - 2026-12-15
 	Fix: the PS4 launch splash (new in 2.00) stayed over the app; it is now hidden once the app draws
+	Fix: Settings and the update check reported version 3.42 (Moonlight MP's); the version now comes from config/config_pkg
 
 Moonlight Shelf V2.00 - 2026-12-15
 	Rebuilt menus: new library screen with a large cover, 6-wide shelf and scroll bar
