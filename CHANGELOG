@@ -1,3 +1,15 @@
+Moonlight Shelf V2.10 - 2026-12-16
+	Six themes (Moonset, Midnight, Synthwave, Aurora, Ember, Mono), each with its own drawn backdrop; Settings "Look" switches live
+	The focused game's cover glows softly behind the library
+	Clock in the top bar, from the PS4's own time zone and 12/24-hour setting
+	The large cover says when the game was last played ("yesterday", "3 days ago")
+	L2/R2 jump a whole screen of covers
+	Wake-on-LAN: X on a sleeping PC wakes it; Shelf remembers each PC's network address after one connection
+	Triangle on a PC opens a menu: Connect, Wake PC, Remove PC
+	In-stream quick menu (hold L3 + R3): back to game, mouse mode, stream stats, leave stream, quit game on PC; the PC gets a neutral pad while it is open
+	Problem notices also show on the PC screen
+	Tests for Wake-on-LAN, the PC menu, paging, the clock and the theme row
+
 Moonlight Shelf V2.01 - 2026-12-15
 	Fix: the PS4 launch splash (new in 2.00) stayed over the app; it is now hidden once the app draws
 	Fix: Settings and the update check reported version 3.42 (Moonlight MP's); the version now comes from config/config_pkg

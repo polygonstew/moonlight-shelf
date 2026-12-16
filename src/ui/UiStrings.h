@@ -125,6 +125,8 @@ constexpr const char* kHelpInStreamAssignments = "IN-STREAM SHORTCUTS & CONTROLS
 constexpr const char* kHelpPsShareReserved = "PS and Share buttons on the controller cannot be mapped in-stream (PlayStation OS reserved).";
 /// Exit stream (Help instruction). Used by the Help screen.
 constexpr const char* kHelpExitStream = "Exit Stream: Hold [Options] + [L3] for 1 second";
+/// Help line for the in-stream quick menu.
+constexpr const char* kHelpQuickMenu = "Quick Menu: Hold [L3] + [R3] for half a second (mouse mode, stats, leave, quit game)";
 /// PS button (Help instruction). Used by the Help screen.
 constexpr const char* kHelpPsButton = "Host Guide / Steam Overlay: Press L1 + R1 + [Options]";
 /// SELECT / START buttons (Help instruction). Used by the Help screen.
