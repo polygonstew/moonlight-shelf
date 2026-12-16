@@ -1,3 +1,13 @@
+Moonlight Shelf V2.00 - 2026-12-15
+	Rebuilt menus: new library screen with a large cover, 6-wide shelf and scroll bar
+	Triangle opens a game menu: Play/Resume, Favorites, Quit game on PC
+	Failures are explained in plain words with what to change on the PC (Apollo permissions, no display, lost pairing)
+	New PC picker ("Your PCs") with live status per PC
+	Drawn covers for apps with no box art
+	New art: 80s moonset icon, PS4 home backdrop, full-screen boot splash, menu background
+	Fira Sans replaces Noto Sans
+	Controller-flow unit test for the menus; PC preview renders every screen
+
 Moonlight Shelf V1.01 - 2026-12-14
 	Launch and stream messages are saved to /data/moonlight-shelf/stream.log
 	Play counts and Recent only count streams that actually connected

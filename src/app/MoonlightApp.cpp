@@ -75,7 +75,7 @@
 #include "ui/PairingRenderer.h"
 #include "ui/HelpRenderer.h"
 #include "ui/AppListRenderer.h"
-#include "ui/AppGridRenderer.h"
+#include "ui/ShelfRenderer.h"
 #include "ui/SettingsRenderer.h"
 #include "ui/ModalRenderer.h"
 #include "ui/AddHostRenderer.h"
@@ -191,7 +191,7 @@ MoonlightApp::MoonlightApp()
     , m_pairingRenderer(new ui::PairingRenderer())
     , m_helpRenderer(new ui::HelpRenderer())
     , m_appListRenderer(new ui::AppListRenderer())
-    , m_appGridRenderer(new ui::AppGridRenderer())
+    , m_appGridRenderer(new ui::ShelfRenderer())
     , m_settingsRenderer(new ui::SettingsRenderer())
     , m_modalRenderer(new ui::ModalRenderer())
     , m_addHostRenderer(new ui::AddHostRenderer())
@@ -2610,8 +2610,8 @@ void MoonlightApp::render() {
             m_artworkDirtyApps.clear();
         } else {
             // --- App List Grid path -----------------------------------------
-            ui::AppGridRenderState state;
-            if (m_ui->buildAppGridRenderState(state)) {
+            ui::ShelfRenderState state;
+            if (m_ui->buildShelfRenderState(state)) {
                 // Populate the resolved runtime artwork pointers into the
                 // render state. Null means fall back to app_fallback.png.
                 populateAppGridArtwork(state);
@@ -4735,6 +4735,9 @@ bool MoonlightApp::handleArtworkResult(ml::AppArtworkResult& result) {
     // --- Store/move the decoded image into runtime artwork state -----------
     // Move the image (no copy) into the runtime map. If an image already
     // exists for this app (e.g., a re-fetch), the old buffer is released.
+    if (m_runtimeArtwork.count(result.appId) && m_appGridRenderer) {
+        m_appGridRenderer->clearArtCache(); // the old buffer is about to be freed
+    }
     m_runtimeArtwork[result.appId] = std::move(result.image);
 
     {
@@ -4768,6 +4771,9 @@ bool MoonlightApp::handleArtworkResult(ml::AppArtworkResult& result) {
 /// host/catalog context. The persistent disk cache is untouched.
 void MoonlightApp::clearRuntimeArtwork() {
     m_runtimeArtwork.clear();
+    if (m_appGridRenderer) {
+        m_appGridRenderer->clearArtCache();
+    }
     m_artworkSchedulingActive = false;
     m_artworkNextScheduleIndex = 0;
     m_artworkServerId.clear();
@@ -4790,7 +4796,7 @@ void MoonlightApp::populateAppListArtwork(ui::AppListRenderState& state) {
 /// state. Null means fall back to app_fallback.png. Used by both the initial
 /// seed (full compose) and the per-frame render path so the seeded surface and
 /// subsequent recomposes always use the same artwork.
-void MoonlightApp::populateAppGridArtwork(ui::AppGridRenderState& state) {
+void MoonlightApp::populateAppGridArtwork(ui::ShelfRenderState& state) {
     for (auto& card : state.cards) {
         auto it = m_runtimeArtwork.find(card.id);
         if (it != m_runtimeArtwork.end()) {
@@ -5173,8 +5179,80 @@ void MoonlightApp::handleApplicationLaunchUpdate(
             view.statusText = "Launch failed";
         }
         m_ui->setApplicationLaunchView(view);
+        if (!update.valid && update.result.category !=
+                                 ml::ApplicationLaunchResultCategory::Cancelled) {
+            explainFailure("launch", update.hostId, update.applicationId, &update.result);
+        }
     }
     refreshAppListView();
+}
+
+/// Turn a failure into a Shelf notice: what happened and what to do about it.
+void MoonlightApp::explainFailure(const char* what, ml::HostId hostId,
+                                  ml::ApplicationId appId,
+                                  const ml::ApplicationLaunchResult* result) {
+    if (!m_ui || !m_ui->isInitialized() ||
+        m_ui->presentationStyle() != ml::PresentationStyle::Grid) {
+        return; // notices are drawn by the Shelf layout only
+    }
+    std::string pc = "Your PC", web = "the Sunshine or Apollo web page on the PC";
+    if (m_hostManager) {
+        if (const ml::Host* host = m_hostManager->findHost(hostId)) {
+            if (!host->displayName.empty()) {
+                pc = host->displayName;
+            }
+            if (!host->ipv4Addresses.empty()) {
+                web = "https://" + host->ipv4Addresses.front() + ":47990";
+            }
+        }
+    }
+    std::string game = "the game";
+    for (const auto& app : m_catalogApplications) {
+        if (app.id == appId) {
+            game = app.name;
+        }
+    }
+    const bool quit = strcmp(what, "quit") == 0;
+    const std::string msg = result ? result->hostMessage : std::string();
+    const bool denied =
+        result && (result->hostStatus == 401 || result->hostStatus == 403 ||
+                   msg.find("ermission") != std::string::npos);
+    using Cat = ml::ApplicationLaunchResultCategory;
+    // A TLS failure: the PC no longer trusts this PS4's certificate.
+    const bool distrusted = result && !denied && result->category == Cat::AuthenticationFailure;
+
+    std::string title;
+    std::vector<std::string> lines;
+    if (strcmp(what, "stream") == 0) {
+        title = game + " started, but the picture never arrived";
+        lines = {"This usually means the PC has no screen to capture. Turn on its monitor, "
+                 "plug in an HDMI dummy plug, or use Apollo's virtual display.",
+                 "If that's not it, check that the PC's firewall allows Sunshine or Apollo."};
+    } else if (denied) {
+        title = pc + (quit ? " won't let this PS4 quit games" : " won't let this PS4 start games");
+        lines = {"The PC said: " + (msg.empty() ? std::string("Permission denied") : msg) + ".",
+                 "On the PC, open " + web + ", find this PS4 in the client list and turn on "
+                 "Launch apps and Quit apps. Then try again."};
+    } else if (distrusted) {
+        title = pc + " doesn't recognize this PS4 anymore";
+        lines = {"The pairing was probably removed on the PC. Go back to Your PCs, press "
+                 "Triangle on " + pc + " to remove it, then pair again."};
+    } else if (result && result->category == Cat::HostBusy) {
+        title = pc + " is already running another game";
+        lines = {"Quit it first: press Triangle on the running game and pick Quit game on PC."};
+    } else if (result && (result->category == Cat::TransportFailure ||
+                          result->category == Cat::HttpFailure)) {
+        title = "Couldn't reach " + pc;
+        lines = {"Check that the PC is awake and on the same network, and that Sunshine or "
+                 "Apollo is running."};
+    } else {
+        title = std::string(quit ? "Couldn't quit " : "Couldn't start ") + game;
+        if (!msg.empty()) {
+            lines.push_back("The PC said: " + msg + ".");
+        }
+        lines.push_back("Try again. If it keeps happening, restart Sunshine or Apollo on the PC.");
+    }
+    m_ui->showNotice(title, lines);
 }
 
 /// Handle a QuitApplication intent.
@@ -5400,6 +5478,7 @@ void MoonlightApp::handleApplicationQuitUpdate(
             view.state = ui::QuitPresentationState::Failed;
             view.statusText = "Unable to quit application";
             m_ui->setApplicationQuitView(view);
+            explainFailure("quit", update.hostId, update.applicationId, &update.result);
         }
     }
 }
@@ -5782,6 +5861,7 @@ void MoonlightApp::handleStreamSessionUpdate(const ml::StreamSessionUpdate& upda
                     view.state = ui::LaunchPresentationState::Failed;
                     view.statusText = "Connect failed";
                     m_ui->setApplicationLaunchView(view);
+                    explainFailure("stream", failedHostId, failedAppId, nullptr);
                 }
                 refreshAppListView();
             }
@@ -6424,88 +6504,11 @@ int MoonlightApp::hostListDirtyRects(const ui::HostListRenderState& prev,
 int MoonlightApp::hostGridDirtyRects(const ui::HostGridRenderState& prev,
                                      const ui::HostGridRenderState& cur,
                                      ps4::Rect* out, int maxOut) {
-    if (!m_hostGridRenderer || maxOut <= 0) {
+    if (prev == cur || maxOut <= 0) {
         return 0;
     }
-
-    int count = 0;
-    auto addRect = [&](const ps4::Rect& r) {
-        if (count < maxOut) {
-            out[count++] = r;
-        }
-    };
-
-    // --- Selection movement ------------------------------------------------
-    // In the grid, a selection move may also change the scroll offset (the
-    // selected row is kept fully visible). If the scroll offset changed, the
-    // entire grid region is dirty (every card's screen position shifts). If
-    // only the selection changed without a scroll change, dirty the old and
-    // new selected card bounds. The scroll offset is owned by the renderer
-    // (it owns the grid geometry).
-    const float prevScroll = m_hostGridRenderer->scrollOffsetFor(prev);
-    const float curScroll = m_hostGridRenderer->scrollOffsetFor(cur);
-    if (prev.selectedIndex != cur.selectedIndex) {
-        if (prevScroll != curScroll) {
-            // Scroll movement: dirty the entire grid region.
-            addRect(m_hostGridRenderer->cardAreaBounds());
-        } else {
-            // Selection movement without scroll: dirty old and new card bounds.
-            if (prev.selectedIndex >= 0 &&
-                prev.selectedIndex < static_cast<int>(prev.hosts.size())) {
-                addRect(m_hostGridRenderer->cardVisualBounds(
-                    prev.selectedIndex, prev));
-            }
-            if (cur.selectedIndex >= 0 &&
-                cur.selectedIndex < static_cast<int>(cur.hosts.size())) {
-                addRect(m_hostGridRenderer->cardVisualBounds(
-                    cur.selectedIndex, cur));
-            }
-        }
-    }
-
-    // --- Scroll offset change without selection change ---------------------
-    // A scroll change (e.g., list-size change that re-anchors the selected
-    // row) dirties the entire grid region.
-    if (prev.selectedIndex == cur.selectedIndex &&
-        prevScroll != curScroll) {
-        addRect(m_hostGridRenderer->cardAreaBounds());
-    }
-
-    // --- Host state changes (name / paired / availability) -----------------
-    // Compare card-by-card. A changed card dirties only that card's bounds.
-    const size_t common = prev.hosts.size() < cur.hosts.size()
-                              ? prev.hosts.size() : cur.hosts.size();
-    for (size_t i = 0; i < common; ++i) {
-        const ui::HostGridCardRenderState& a = prev.hosts[i];
-        const ui::HostGridCardRenderState& b = cur.hosts[i];
-        if (a.name != b.name ||
-            a.paired != b.paired ||
-            a.availability != b.availability) {
-            addRect(m_hostGridRenderer->cardVisualBounds(
-                static_cast<int>(i), cur));
-        }
-    }
-
-    // --- Structural change (host added/removed/order) ----------------------
-    // A card-count or ordering change may shift the grid layout (and the
-    // scroll offset), so dirty the full card area. This is a rare structural
-    // event; a full card-area redraw is acceptable.
-    if (prev.hosts.size() != cur.hosts.size()) {
-        addRect(m_hostGridRenderer->cardAreaBounds());
-    }
-
-    // --- crossIsAccept change ----------------------------------------------
-    // The BottomLegend glyphs change; dirty the legend.
-    if (prev.crossIsAccept != cur.crossIsAccept) {
-        addRect(m_hostGridRenderer->bottomLegendBounds());
-    }
-
-    // --- Controller connection change --------------------------------------
-    if (prev.connectedControllersMask != cur.connectedControllersMask) {
-        addRect(m_hostGridRenderer->topBarBounds());
-    }
-
-    return count;
+    out[0] = ps4::Rect{0, 0, 1920, 1080};
+    return 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -6603,107 +6606,14 @@ int MoonlightApp::appListDirtyRects(const ui::AppListRenderState& prev,
 /// connecting, quitting, title, artwork), structural changes (app
 /// added/removed), and crossIsAccept changes — matching the Host Grid
 /// dirty-region behavior.
-int MoonlightApp::appGridDirtyRects(const ui::AppGridRenderState& prev,
-                                    const ui::AppGridRenderState& cur,
+int MoonlightApp::appGridDirtyRects(const ui::ShelfRenderState& prev,
+                                    const ui::ShelfRenderState& cur,
                                     ps4::Rect* out, int maxOut) {
-    if (!m_appGridRenderer || maxOut <= 0) {
+    if (prev == cur || maxOut <= 0) {
         return 0;
     }
-
-    int count = 0;
-    auto addRect = [&](const ps4::Rect& r) {
-        if (count < maxOut) {
-            out[count++] = r;
-        }
-    };
-
-    // --- Library change (tab, sort, favorite, reorder) ----------------------
-    bool libraryChanged = !(prev.library == cur.library) ||
-                          prev.cards.size() != cur.cards.size();
-    for (size_t i = 0; !libraryChanged && i < cur.cards.size(); ++i) {
-        libraryChanged = prev.cards[i].id != cur.cards[i].id ||
-                         prev.cards[i].favorite != cur.cards[i].favorite ||
-                         prev.cards[i].playCount != cur.cards[i].playCount;
-    }
-    if (libraryChanged) {
-        addRect(m_appGridRenderer->cardAreaBounds());
-    }
-
-    // --- Selection movement ------------------------------------------------
-    // In the grid, a selection move may also change the scroll offset (the
-    // selected row is kept fully visible). If the scroll offset changed, the
-    // entire grid region is dirty (every card's screen position shifts). If
-    // only the selection changed without a scroll change, dirty the old and
-    // new selected card bounds. The scroll offset is owned by the renderer
-    // (it owns the grid geometry).
-    const float prevScroll = m_appGridRenderer->scrollOffsetFor(prev);
-    const float curScroll = m_appGridRenderer->scrollOffsetFor(cur);
-    if (prev.selectedIndex != cur.selectedIndex) {
-        if (prevScroll != curScroll) {
-            // Scroll movement: dirty the entire grid region.
-            addRect(m_appGridRenderer->cardAreaBounds());
-        } else {
-            // Selection movement without scroll: dirty old and new card bounds.
-            if (prev.selectedIndex >= 0 &&
-                prev.selectedIndex < static_cast<int>(prev.cards.size())) {
-                addRect(m_appGridRenderer->cardVisualBounds(
-                    prev.selectedIndex, prev));
-            }
-            if (cur.selectedIndex >= 0 &&
-                cur.selectedIndex < static_cast<int>(cur.cards.size())) {
-                addRect(m_appGridRenderer->cardVisualBounds(
-                    cur.selectedIndex, cur));
-            }
-        }
-    }
-
-    // --- Scroll offset change without selection change ---------------------
-    // A scroll change (e.g., list-size change that re-anchors the selected
-    // row) dirties the entire grid region.
-    if (prev.selectedIndex == cur.selectedIndex &&
-        prevScroll != curScroll) {
-        addRect(m_appGridRenderer->cardAreaBounds());
-    }
-
-    // --- App state changes (running / connecting / quitting / title / art) --
-    // Compare card-by-card. A changed card dirties only that card's bounds.
-    const size_t common = prev.cards.size() < cur.cards.size()
-                              ? prev.cards.size() : cur.cards.size();
-    for (size_t i = 0; i < common; ++i) {
-        const ui::AppGridCardRenderState& a = prev.cards[i];
-        const ui::AppGridCardRenderState& b = cur.cards[i];
-        if (a.title != b.title ||
-            a.running != b.running ||
-            a.connecting != b.connecting ||
-            a.waitingToLaunch != b.waitingToLaunch ||
-            a.quitting != b.quitting ||
-            a.quitStatusText != b.quitStatusText ||
-            a.artwork != b.artwork) {
-            addRect(m_appGridRenderer->cardVisualBounds(
-                static_cast<int>(i), cur));
-        }
-    }
-
-    // --- Structural change (app added/removed/order) ------------------------
-    // A card-count or ordering change may shift the grid layout (and the
-    // scroll offset), so dirty the full card area. This is a rare structural
-    // event; a full card-area redraw is acceptable.
-    if (prev.cards.size() != cur.cards.size()) {
-        addRect(m_appGridRenderer->cardAreaBounds());
-    }
-
-    // --- crossIsAccept change ----------------------------------------------
-    // The BottomLegend glyphs change; dirty the legend.
-    if (prev.crossIsAccept != cur.crossIsAccept) {
-        addRect(m_appGridRenderer->bottomLegendBounds());
-    }
-
-    // --- Controller connection change --------------------------------------
-    if (prev.connectedControllersMask != cur.connectedControllersMask) {
-        addRect(m_appGridRenderer->topBarBounds());
-    }
-
-    return count;
+    out[0] = ps4::Rect{0, 0, 1920, 1080};
+    return 1;
 }
 
 // ---------------------------------------------------------------------------

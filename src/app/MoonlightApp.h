@@ -64,7 +64,7 @@
 #include "ui/PairingRenderer.h"    // ui::PairingRenderState (value member)
 #include "ui/HelpRenderer.h"       // ui::HelpRenderState (value member)
 #include "ui/AppListRenderer.h"    // ui::AppListRenderState (value member)
-#include "ui/AppGridRenderer.h"    // ui::AppGridRenderState (value member)
+#include "ui/ShelfRenderer.h"      // ui::ShelfRenderState (value member)
 #include "ui/SettingsRenderer.h"   // ui::SettingsRenderState (value member)
 #include "ui/ModalRenderer.h"      // ui::ModalRenderState (value member)
 #include "ui/AddHostRenderer.h"    // ui::AddHostRenderState (value member)
@@ -96,7 +96,7 @@ class HostGridRenderer;
 class PairingRenderer;
 class HelpRenderer;
 class AppListRenderer;
-class AppGridRenderer;
+class ShelfRenderer;
 class SettingsRenderer;
 class ModalRenderer;
 class AddHostRenderer;
@@ -108,7 +108,7 @@ struct HostListRenderState;
 struct HostGridRenderState;
 struct PairingRenderState;
 struct AppListRenderState;
-struct AppGridRenderState;
+struct ShelfRenderState;
 struct SettingsRenderState;
 struct ModalRenderState;
 struct AddHostRenderState;
@@ -310,7 +310,7 @@ private:
 
     /// CPU App List Grid renderer. Owned by MoonlightApp. Renders the App List
     /// Grid presentation mode fed by the real ApplicationCatalog.
-    std::unique_ptr<ui::AppGridRenderer> m_appGridRenderer;
+    std::unique_ptr<ui::ShelfRenderer> m_appGridRenderer;
 
     /// CPU Settings overlay renderer. Owned by MoonlightApp. Renders the
     /// Settings overlay (dim + right-side panel + rows) on top of the CPU
@@ -777,7 +777,7 @@ private:
     bool m_prevAppListValid = false;
 
     /// The previous App List Grid render snapshot (dormant path).
-    ui::AppGridRenderState m_prevAppGridState;
+    ui::ShelfRenderState m_prevAppGridState;
     /// Whether the previous App List Grid snapshot is valid.
     bool m_prevAppGridValid = false;
 
@@ -940,7 +940,10 @@ private:
     /// state. Null means fall back to app_fallback.png. Used by both the
     /// initial seed (full compose) and the per-frame render path so the seeded
     /// surface and subsequent recomposes always use the same artwork.
-    void populateAppGridArtwork(ui::AppGridRenderState& state);
+    void populateAppGridArtwork(ui::ShelfRenderState& state);
+    /// Explain a failed launch, quit or stream in plain words on the Shelf.
+    void explainFailure(const char* what, ml::HostId hostId, ml::ApplicationId appId,
+                        const ml::ApplicationLaunchResult* result);
 
     /// Rebuild the App List presentation view from the current catalog and the
     /// authoritative Host.currentGame running state. Pushes the updated view
@@ -1122,13 +1125,13 @@ private:
 
     /// Compute the dirty rectangles for an App List Grid state change from
     /// `prev` to `cur`. Fills `out` (bounded) and returns the count. Uses the
-    /// AppGridRenderer visual-bounds helpers. Returns 0 when nothing changed.
+    /// Shelf screen: the whole screen is redrawn on any change. Returns 0 when nothing changed.
     /// Detects selection/scroll movement, per-card content changes (running,
     /// connecting, quitting, title, artwork), structural changes (app
     /// added/removed), and crossIsAccept changes — matching the Host Grid
     /// dirty-region behavior.
-    int appGridDirtyRects(const ui::AppGridRenderState& prev,
-                          const ui::AppGridRenderState& cur,
+    int appGridDirtyRects(const ui::ShelfRenderState& prev,
+                          const ui::ShelfRenderState& cur,
                           ps4::Rect* out, int maxOut);
 
     /// Compute the dirty rectangles for a Settings overlay state change from

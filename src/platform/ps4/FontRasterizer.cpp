@@ -19,7 +19,7 @@
 //
 // Implements the FontRasterizer component:
 //   - Initializes the FreeType library.
-//   - Opens the embedded Noto Sans font faces (Regular/Bold semantics).
+//   - Opens the embedded Fira Sans font faces (Regular and SemiBold).
 //   - Rasterizes UTF-8 text on the CPU into A8 coverage buffers.
 //   - Blends glyph coverage into a CPU RGBA8 surface.
 //   - Provides text measurement and layout for the compositor.
@@ -73,13 +73,13 @@ struct FontRasterizer::Impl {
     FT_Library library = nullptr;   ///< FreeType library instance.
 
     // --- Font faces (opened during initialize) ------------------------------
-    FT_Face regularFace   = nullptr;  ///< Noto Sans Regular (body).
-    FT_Face boldFace      = nullptr;  ///< Noto Sans Regular (bold semantics).
-    FT_Face bootFace      = nullptr;  ///< Noto Sans Regular (boot).
-    FT_Face titleFace     = nullptr;  ///< Noto Sans Regular (title).
-    FT_Face boldSmallFace = nullptr;  ///< Noto Sans Regular (bold small).
-    FT_Face regularSmallFace = nullptr; ///< Noto Sans ExtraLight (regular small).
-    FT_Face regularBoldFace = nullptr;  ///< Noto Sans Regular (body-size bold).
+    FT_Face regularFace   = nullptr;  ///< Fira Sans Regular (body).
+    FT_Face boldFace      = nullptr;  ///< Fira Sans SemiBold.
+    FT_Face bootFace      = nullptr;  ///< Fira Sans SemiBold (boot).
+    FT_Face titleFace     = nullptr;  ///< Fira Sans SemiBold (title).
+    FT_Face boldSmallFace = nullptr;  ///< Fira Sans SemiBold (small).
+    FT_Face regularSmallFace = nullptr; ///< Fira Sans Regular (small).
+    FT_Face regularBoldFace = nullptr;  ///< Fira Sans SemiBold (body size).
 
     // --- Lifecycle state ----------------------------------------------------
     bool initialized = false;   ///< Full initialize() succeeded.
@@ -161,7 +161,7 @@ bool FontRasterizer::initialize() {
     }
     m_impl->libraryCreated = true;
 
-    // 3. Open and configure the embedded Noto Sans font faces.
+    // 3. Open and configure the embedded Fira Sans font faces.
     if (!openFonts()) {
         fontDiagPrint("[font] openFonts failed");
         shutdown();
@@ -246,16 +246,16 @@ bool FontRasterizer::isInitialized() const {
 // Font set opening (reusable runtime path)
 // ---------------------------------------------------------------------------
 
-/// Open and configure the embedded Noto Sans font faces (Regular/Bold
+/// Open and configure the embedded Fira Sans font faces (Regular/Bold
 /// semantics) and bind them to the FreeType library. This makes the reusable
 /// text path usable by the CPU Host/App/Settings/Modal renderers.
 ///
 /// Font source:
-///   - NotoSans-Regular.ttf      → Regular, Bold, Boot, Title, BoldSmall
-///   - NotoSans-ExtraLight.ttf   → RegularSmall
+///   - FiraSans-SemiBold.ttf     → Bold, Boot, Title, BoldSmall, RegularBold
+///   - FiraSans-Regular.ttf      → Regular, RegularSmall
 ///
-/// The Noto Sans Regular face is used for both Regular and Bold semantics
-/// because the project ships only two Noto Sans weights (ExtraLight and
+/// The Fira Sans face is used for both Regular and Bold semantics
+/// because the project ships only two Fira Sans weights (ExtraLight and
 /// Regular). There is no true Bold weight available; the Bold face is bound to
 /// the Regular file. This is a documented limitation (no fake bold is applied).
 bool FontRasterizer::openFonts() {
@@ -268,8 +268,8 @@ bool FontRasterizer::openFonts() {
     }
 
     // Runtime font paths (packaged under /app0/assets/fonts/).
-    static const char* kRegularPath = "/app0/assets/fonts/NotoSans-Regular.ttf";
-    static const char* kExtraLightPath = "/app0/assets/fonts/NotoSans-ExtraLight.ttf";
+    static const char* kRegularPath = "/app0/assets/fonts/FiraSans-Regular.ttf";
+    static const char* kSemiBoldPath = "/app0/assets/fonts/FiraSans-SemiBold.ttf";
 
     // Font sizes (from the shared UiTheme semantics).
     const float regularSize   = 28.0f;   // kBodyFontSize
@@ -307,17 +307,17 @@ bool FontRasterizer::openFonts() {
     // Open the faces. Regular/Bold/Boot/Title/BoldSmall use the Regular file;
     // RegularSmall uses the ExtraLight file.
     if (!openFace(kRegularPath, regularSize, m_impl->regularFace)) return false;
-    if (!openFace(kRegularPath, boldSize, m_impl->boldFace)) return false;
-    if (!openFace(kRegularPath, bootSize, m_impl->bootFace)) return false;
-    if (!openFace(kRegularPath, titleSize, m_impl->titleFace)) return false;
-    if (!openFace(kRegularPath, boldSmallSize, m_impl->boldSmallFace)) return false;
-    if (!openFace(kExtraLightPath, regularSmallSize, m_impl->regularSmallFace)) return false;
+    if (!openFace(kSemiBoldPath, boldSize, m_impl->boldFace)) return false;
+    if (!openFace(kSemiBoldPath, bootSize, m_impl->bootFace)) return false;
+    if (!openFace(kSemiBoldPath, titleSize, m_impl->titleFace)) return false;
+    if (!openFace(kSemiBoldPath, boldSmallSize, m_impl->boldSmallFace)) return false;
+    if (!openFace(kRegularPath, regularSmallSize, m_impl->regularSmallFace)) return false;
     // RegularBold: body-size bold for emphasized values (e.g. the Settings
     // bitrate warning). Bound to the Regular file at the bold size, matching
     // the existing Bold semantics (no true Bold weight is shipped).
-    if (!openFace(kRegularPath, boldSize, m_impl->regularBoldFace)) return false;
+    if (!openFace(kSemiBoldPath, boldSize, m_impl->regularBoldFace)) return false;
 
-    fontDiagPrint("[font] Noto Sans Regular/ExtraLight font faces opened and configured");
+    fontDiagPrint("[font] Fira Sans Regular/SemiBold font faces opened and configured");
     return true;
 }
 

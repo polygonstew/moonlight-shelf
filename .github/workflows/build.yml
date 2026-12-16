@@ -11,12 +11,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Builder image
+        run: docker build -t moonlight-ps4-builder -f Dockerfile.builder tools/preview/stub
       - name: Unit tests
-        run: g++ -std=c++17 -Wall -Isrc tests/library_test.cpp src/moonlight/GameLibrary.cpp -o /tmp/t && cd /tmp && ./t
-      - name: Build package
         run: |
-          docker build -t moonlight-ps4-builder -f Dockerfile.builder tools/preview/stub
-          docker run --rm -v "$PWD:/workspace" -w /workspace moonlight-ps4-builder make all
+          g++ -std=c++17 -Wall -Isrc tests/library_test.cpp src/moonlight/GameLibrary.cpp -o /tmp/t && /tmp/t
+          docker run --rm -v "$PWD:/src:ro" moonlight-ps4-builder sh -c 'cd /tmp && clang++ -std=c++17 \
+            -fsanitize=address,undefined -I/src/tools/preview/stub -I/src/src -I/src/src/ui \
+            -idirafter /opt/OpenOrbis/PS4Toolchain/include /src/tests/shelf_ui_test.cpp \
+            /src/src/ui/UiManager.cpp /src/src/moonlight/GameLibrary.cpp -o ui && ./ui | tail -1'
+      - name: Build package
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace moonlight-ps4-builder make all
       - uses: actions/upload-artifact@v4
         with:
           name: moonlight-shelf-pkg

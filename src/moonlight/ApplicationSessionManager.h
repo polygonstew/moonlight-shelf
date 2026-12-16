@@ -82,6 +82,11 @@ struct ApplicationLaunchResult {
     ApplicationLaunchResultCategory category;
     uint32_t                        nativeError;   ///< Reserved for diagnostics (0 when none).
 
+    /// What the host said when it refused (root status_code / status_message),
+    /// e.g. 403 "Permission denied" from an Apollo client without launch rights.
+    int hostStatus = 0;
+    std::string hostMessage;
+
     ApplicationLaunchResult() : category(ApplicationLaunchResultCategory::Success), nativeError(0) {}
     ApplicationLaunchResult(ApplicationLaunchResultCategory cat, uint32_t err = 0)
         : category(cat), nativeError(err) {}

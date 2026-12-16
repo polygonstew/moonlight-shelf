@@ -268,6 +268,35 @@ bool parseRootStatus(const std::vector<uint8_t>& body) {
     return status == 200;
 }
 
+/// Read the root status_code and status_message attributes, for error reports.
+void readRootStatus(const std::vector<uint8_t>& body, int& outCode,
+                    std::string& outMessage) {
+    outCode = 0;
+    outMessage.clear();
+    const std::string xml(reinterpret_cast<const char*>(body.data()), body.size());
+    const size_t root = xml.find("<root");
+    if (root == std::string::npos) {
+        return;
+    }
+    const size_t rootEnd = xml.find('>', root);
+    auto attr = [&](const char* name, std::string& out) {
+        const std::string key = std::string(name) + "=\"";
+        const size_t at = xml.find(key, root);
+        if (at == std::string::npos || at > rootEnd) {
+            return;
+        }
+        const size_t start = at + key.size();
+        const size_t end = xml.find('"', start);
+        if (end != std::string::npos && end - start < 160) {
+            out = xml.substr(start, end - start);
+        }
+    };
+    std::string code;
+    attr("status_code", code);
+    parseDecimal(code, outCode);
+    attr("status_message", outMessage);
+}
+
 /// Parse the RTSP port number from a session URL (e.g. rtsp://1.2.3.4:48010).
 /// Returns false if no valid port is found.
 bool parseRtspPortFromUrl(const std::string& sessionUrl, uint16_t& outPort) {
@@ -616,6 +645,9 @@ void* ApplicationSessionManager::launchWorker(void* arg) {
                 update.result = ApplicationLaunchResult(
                     ApplicationLaunchResultCategory::AuthenticationFailure,
                     static_cast<uint32_t>(httpResp.statusCode));
+                readRootStatus(httpResp.body, update.result.hostStatus,
+                               update.result.hostMessage);
+                update.result.hostStatus = httpResp.statusCode;
             } else {
                 update.result = ApplicationLaunchResult(
                     ApplicationLaunchResultCategory::HttpFailure,
@@ -648,6 +680,8 @@ void* ApplicationSessionManager::launchWorker(void* arg) {
             almDiagPrint(buf);
             update.result = ApplicationLaunchResult(
                 ApplicationLaunchResultCategory::ProtocolFailure);
+            readRootStatus(httpResp.body, update.result.hostStatus,
+                           update.result.hostMessage);
             requestCompleted = true;
             break;
         }
@@ -904,6 +938,9 @@ void* ApplicationSessionManager::quitWorker(void* arg) {
                 update.result = ApplicationLaunchResult(
                     ApplicationLaunchResultCategory::AuthenticationFailure,
                     static_cast<uint32_t>(httpResp.statusCode));
+                readRootStatus(httpResp.body, update.result.hostStatus,
+                               update.result.hostMessage);
+                update.result.hostStatus = httpResp.statusCode;
             } else {
                 update.result = ApplicationLaunchResult(
                     ApplicationLaunchResultCategory::HttpFailure,
@@ -936,6 +973,8 @@ void* ApplicationSessionManager::quitWorker(void* arg) {
             almDiagPrint(buf);
             update.result = ApplicationLaunchResult(
                 ApplicationLaunchResultCategory::ProtocolFailure);
+            readRootStatus(httpResp.body, update.result.hostStatus,
+                           update.result.hostMessage);
             requestCompleted = true;
             break;
         }

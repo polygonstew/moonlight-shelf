@@ -36,6 +36,7 @@
 #include "UiStrings.h"
 #include "StreamBitrateLut.h"   // ui::autoBitrateIndexFor / clampResolutionForCodec
 
+#include <algorithm>
 #include <cstdio>    // printf, fflush, snprintf
 #include <cstring>   // memset
 #include <cstdlib>   // strtoul
@@ -288,6 +289,15 @@ struct UiManager::Impl {
     ml::LibrarySort librarySort = ml::LibrarySort::HostOrder;
     std::vector<ml::ApplicationInfo> allApps; ///< Unfiltered; appListView holds the visible ones.
     void rebuildAppView();
+
+    // Shelf overlays: the Triangle game menu and problem notices.
+    enum class SheetAction : uint8_t { Play, Favorite, Quit, Close };
+    bool sheetOpen = false;
+    int sheetSelected = 0;
+    ShelfNotice notice;
+    std::vector<SheetAction> sheetActions() const;
+    const ml::ApplicationInfo* selectedApp() const;
+    void toggleFavoriteSelected();
     ml::ApplicationId selectedAppId = 0;   ///< Stable selection (0 = none).
     int               selectedAppIndex = -1;  ///< Derived index into appListView.applications (-1 = none).
 
@@ -432,6 +442,56 @@ void UiManager::Impl::rebuildAppView() {
         selectedAppIndex = 0;
         selectedAppId = appListView.applications[0].id;
     }
+}
+
+const ml::ApplicationInfo* UiManager::Impl::selectedApp() const {
+    if (selectedAppIndex < 0 ||
+        selectedAppIndex >= static_cast<int>(appListView.applications.size())) {
+        return nullptr;
+    }
+    return &appListView.applications[selectedAppIndex];
+}
+
+std::vector<UiManager::Impl::SheetAction> UiManager::Impl::sheetActions() const {
+    std::vector<SheetAction> actions;
+    const ml::ApplicationInfo* app = selectedApp();
+    if (app) {
+        actions.push_back(SheetAction::Play);
+        actions.push_back(SheetAction::Favorite);
+        if (app->running) {
+            actions.push_back(SheetAction::Quit);
+        }
+    }
+    actions.push_back(SheetAction::Close);
+    return actions;
+}
+
+void UiManager::Impl::toggleFavoriteSelected() {
+    const int index = selectedAppIndex;
+    library.toggleFavorite(appListView.hostKey, selectedAppId);
+    library.save(kLibraryPath);
+    rebuildAppView();
+    // Unfavoriting inside the Favorites tab: stay near the same spot.
+    const int count = static_cast<int>(appListView.applications.size());
+    if (libraryTab == ml::LibraryTab::Favorites && count > 0) {
+        selectedAppIndex = index < count ? index : count - 1;
+        selectedAppId = appListView.applications[selectedAppIndex].id;
+    }
+}
+
+void UiManager::showNotice(const std::string& title,
+                           const std::vector<std::string>& lines) {
+    if (!m_impl) {
+        return;
+    }
+    m_impl->sheetOpen = false;
+    m_impl->notice.open = true;
+    m_impl->notice.title = title;
+    m_impl->notice.lines = lines;
+}
+
+bool UiManager::isNoticeOpen() const {
+    return m_impl && m_impl->notice.open;
 }
 
 UiResult UiManager::initialize() {
@@ -1263,53 +1323,77 @@ bool UiManager::buildAppListRenderState(AppListRenderState& out) const {
 // App List Grid render snapshot
 // ---------------------------------------------------------------------------
 
-bool UiManager::buildAppGridRenderState(AppGridRenderState& out) const {
+bool UiManager::buildShelfRenderState(ShelfRenderState& out) const {
     if (!m_impl || !m_impl->initialized || m_impl->screen != UiScreen::AppList) {
         return false;
     }
+    const Impl& im = *m_impl;
 
-    AppGridRenderState state;
-    state.selectedIndex = m_impl->selectedAppIndex;
-    state.hostName = m_impl->appListView.hostName;
-    state.crossIsAccept = m_impl->crossIsAccept;
-    state.connectedControllersMask = m_impl->connectedControllersMask;
+    ShelfRenderState state;
+    state.selectedIndex = im.selectedAppIndex;
+    state.hostName = im.appListView.hostName;
+    state.loading = im.appListView.state == ml::ApplicationCatalogState::Loading ||
+                    im.appListView.state == ml::ApplicationCatalogState::Idle;
+    state.crossIsAccept = im.crossIsAccept;
+    state.connectedControllersMask = im.connectedControllersMask;
 
-    state.library.tab = m_impl->libraryTab;
-    state.library.sort = m_impl->librarySort;
-    state.library.total = static_cast<int>(m_impl->allApps.size());
-    for (const auto& app : m_impl->allApps) {
-        const ml::GameStats g = m_impl->library.stats(m_impl->appListView.hostKey, app.id);
+    state.library.tab = im.libraryTab;
+    state.library.sort = im.librarySort;
+    state.library.total = static_cast<int>(im.allApps.size());
+    for (const auto& app : im.allApps) {
+        const ml::GameStats g = im.library.stats(im.appListView.hostKey, app.id);
         state.library.favorites += g.favorite ? 1 : 0;
         state.library.recent += g.lastPlayed ? 1 : 0;
     }
 
-    state.cards.reserve(m_impl->appListView.applications.size());
-    for (size_t i = 0; i < m_impl->appListView.applications.size(); ++i) {
-        const ml::ApplicationInfo& app = m_impl->appListView.applications[i];
-        AppGridCardRenderState card;
+    state.cards.reserve(im.appListView.applications.size());
+    for (size_t i = 0; i < im.appListView.applications.size(); ++i) {
+        const ml::ApplicationInfo& app = im.appListView.applications[i];
+        const ml::GameStats g = im.library.stats(im.appListView.hostKey, app.id);
+        ShelfCard card;
         card.id = app.id;
-        {
-            const ml::GameStats g = m_impl->library.stats(m_impl->appListView.hostKey, app.id);
-            card.favorite = g.favorite;
-            card.playCount = g.playCount;
-        }
         card.title = app.name;
+        card.favorite = g.favorite;
+        card.playCount = g.playCount;
         card.running = app.running;
         card.connecting = app.connecting;
         card.waitingToLaunch = app.waitingToLaunch;
-        card.quitting =
-            m_impl->quitView.active && m_impl->quitView.applicationId == app.id;
+        card.quitting = im.quitView.active && im.quitView.applicationId == app.id;
         if (card.quitting) {
-            card.quitStatusText = m_impl->quitView.statusText;
-        } else if (m_impl->launchView.applicationId == app.id &&
-                   !m_impl->launchView.statusText.empty() &&
-                   (m_impl->launchView.state == LaunchPresentationState::Failed ||
-                    m_impl->launchView.statusText.compare(0, 12, "Reconnecting") == 0)) {
-            card.quitStatusText = m_impl->launchView.statusText;
+            card.quitStatusText = im.quitView.statusText;
+        } else if (im.launchView.applicationId == app.id &&
+                   !im.launchView.statusText.empty() &&
+                   (im.launchView.state == LaunchPresentationState::Failed ||
+                    im.launchView.statusText.compare(0, 12, "Reconnecting") == 0)) {
+            card.quitStatusText = im.launchView.statusText;
         }
-        card.selected = (static_cast<int>(i) == m_impl->selectedAppIndex);
+        card.selected = static_cast<int>(i) == im.selectedAppIndex;
         state.cards.push_back(std::move(card));
     }
+
+    if (im.sheetOpen) {
+        state.sheet.open = true;
+        state.sheet.selected = im.sheetSelected;
+        const ml::ApplicationInfo* app = im.selectedApp();
+        const bool fav = app && im.library.stats(im.appListView.hostKey, app->id).favorite;
+        for (Impl::SheetAction a : im.sheetActions()) {
+            switch (a) {
+            case Impl::SheetAction::Play:
+                state.sheet.items.push_back(app && app->running ? "Resume" : "Play");
+                break;
+            case Impl::SheetAction::Favorite:
+                state.sheet.items.push_back(fav ? "Remove from Favorites" : "Add to Favorites");
+                break;
+            case Impl::SheetAction::Quit:
+                state.sheet.items.push_back("Quit game on PC");
+                break;
+            case Impl::SheetAction::Close:
+                state.sheet.items.push_back("Close");
+                break;
+            }
+        }
+    }
+    state.notice = im.notice;
 
     out = std::move(state);
     return true;
@@ -2114,6 +2198,60 @@ void UiManager::processInput(const UiInput& input) {
 
     // App List navigation.
     if (m_impl->screen == UiScreen::AppList) {
+        // A problem notice takes all input until it is dismissed.
+        if (m_impl->notice.open) {
+            if (input.acceptPressed || input.backPressed) {
+                m_impl->notice = ShelfNotice();
+                m_impl->pendingSoundIntent = UiSoundIntent::Back;
+            }
+            return;
+        }
+
+        // The Triangle game menu.
+        if (m_impl->sheetOpen) {
+            const std::vector<Impl::SheetAction> actions = m_impl->sheetActions();
+            const int n = static_cast<int>(actions.size());
+            int sel = std::min(m_impl->sheetSelected, n - 1);
+            if (input.upPressed && sel > 0) {
+                --sel;
+                m_impl->pendingSoundIntent = UiSoundIntent::Cursor;
+            }
+            if (input.downPressed && sel + 1 < n) {
+                ++sel;
+                m_impl->pendingSoundIntent = UiSoundIntent::Cursor;
+            }
+            m_impl->sheetSelected = sel;
+            if (input.backPressed || input.trianglePressed) {
+                m_impl->sheetOpen = false;
+                m_impl->pendingSoundIntent = UiSoundIntent::Back;
+                return;
+            }
+            if (!input.acceptPressed) {
+                return;
+            }
+            m_impl->sheetOpen = false;
+            const ml::ApplicationInfo* app = m_impl->selectedApp();
+            switch (actions[sel]) {
+            case Impl::SheetAction::Play:
+                if (app) {
+                    m_impl->pendingIntent = UiIntent(UiIntentType::ActivateApplication,
+                                                     m_impl->appListView.hostId, app->id);
+                }
+                break;
+            case Impl::SheetAction::Favorite:
+                m_impl->toggleFavoriteSelected();
+                break;
+            case Impl::SheetAction::Quit:
+                if (app) {
+                    openQuitAppConfirm(m_impl->appListView.hostId, app->id);
+                }
+                break;
+            case Impl::SheetAction::Close:
+                break;
+            }
+            m_impl->pendingSoundIntent = UiSoundIntent::Accept;
+            return;
+        }
         if (m_impl->launchView.active) {
             if (input.backPressed) {
                 m_impl->pendingIntent = UiIntent(UiIntentType::Back);
@@ -2202,18 +2340,7 @@ void UiManager::processInput(const UiInput& input) {
         if (input.squarePressed &&
             m_impl->selectedAppIndex >= 0 &&
             m_impl->selectedAppIndex < itemCount) {
-            const int index = m_impl->selectedAppIndex;
-            m_impl->library.toggleFavorite(m_impl->appListView.hostKey,
-                                           m_impl->selectedAppId);
-            m_impl->library.save(kLibraryPath);
-            m_impl->rebuildAppView();
-            // Unfavoriting inside the Favorites tab: stay near the same spot.
-            const int count = static_cast<int>(m_impl->appListView.applications.size());
-            if (m_impl->libraryTab == ml::LibraryTab::Favorites && count > 0) {
-                m_impl->selectedAppIndex = index < count ? index : count - 1;
-                m_impl->selectedAppId =
-                    m_impl->appListView.applications[m_impl->selectedAppIndex].id;
-            }
+            m_impl->toggleFavoriteSelected();
             m_impl->pendingSoundIntent = UiSoundIntent::Accept;
             return;
         }
@@ -2226,6 +2353,16 @@ void UiManager::processInput(const UiInput& input) {
                 m_impl->appListView.hostId,
                 m_impl->appListView.applications[m_impl->selectedAppIndex].id);
             m_impl->pendingSoundIntent = UiSoundIntent::Accept;
+        }
+
+        // Shelf layout: Triangle opens the game menu.
+        if (input.trianglePressed &&
+            m_impl->presentationStyle == ml::PresentationStyle::Grid &&
+            m_impl->selectedApp() != nullptr) {
+            m_impl->sheetOpen = true;
+            m_impl->sheetSelected = 0;
+            m_impl->pendingSoundIntent = UiSoundIntent::SettingsOpen;
+            return;
         }
 
         if (input.trianglePressed &&

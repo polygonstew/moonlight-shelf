@@ -1,16 +1,17 @@
-// Renders the real Shelf UI on a PC and writes PPM screenshots, so layout work
-// does not need a console. Run through tools/preview/run.sh.
+// Renders the real Shelf screen on a PC and writes PPM screenshots, so layout
+// work and README images do not need a console. Run tools/preview/run.sh.
 #include <cstdio>
 #include <string>
 #include <vector>
 
 #include "platform/ps4/FontRasterizer.h"
 #include "platform/ps4/UiCompositor.h"
-#include "ui/AppGridRenderer.h"
+#include "ui/ShelfRenderer.h"
+#include "ui/HostGridRenderer.h"
 
-static void shot(ui::AppGridRenderer& grid, ps4::UiCompositor& comp,
-                 const ui::AppGridRenderState& state, const std::string& path) {
-    grid.renderFull(state, comp);
+static void shot(ui::ShelfRenderer& shelf, ps4::UiCompositor& comp,
+                 const ui::ShelfRenderState& state, const std::string& path) {
+    shelf.renderFull(state, comp);
     FILE* f = fopen(path.c_str(), "wb");
     fprintf(f, "P6\n1920 1080\n255\n");
     const uint8_t* px = comp.pixels();
@@ -18,46 +19,99 @@ static void shot(ui::AppGridRenderer& grid, ps4::UiCompositor& comp,
     fclose(f);
 }
 
+static void select(ui::ShelfRenderState& s, int index) {
+    for (auto& c : s.cards) c.selected = false;
+    s.selectedIndex = index;
+    if (index >= 0) s.cards[index].selected = true;
+}
+
 int main(int argc, char** argv) {
-    const std::string art = argv[1], out = argv[2];
+    const std::string covers = argv[1], out = argv[2];
     ps4::FontRasterizer fonts;
     ps4::UiCompositor comp;
-    ui::AppGridRenderer grid;
-    if (!fonts.initialize() || !comp.initialize(1920, 1080, &fonts) || !grid.initialize(&fonts)) {
+    ui::ShelfRenderer shelf;
+    if (!fonts.initialize() || !comp.initialize(1920, 1080, &fonts) || !shelf.initialize(&fonts)) {
         fputs("init failed\n", stderr);
         return 1;
     }
-    const char* titles[] = {"Desktop", "Steam Big Picture", "Harbor Lights",
-        "Iron Orchard", "Comet Courier", "Salt and Cinder", "Paper Kingdom",
-        "Night Ferry", "Glass Summit", "Rust Valley Rally", "Tidewater",
-        "The Long Stair"};
-    std::vector<ps4::CpuPngImage> images(12);
-    ui::AppGridRenderState state;
-    state.hostName = "Living Room PC";
-    state.connectedControllersMask = 3;
-    for (int i = 0; i < 12; ++i) {
-        ui::AppGridCardRenderState c;
-        c.id = i + 1;
-        c.title = titles[i];
-        c.favorite = i == 2 || i == 4;
-        c.playCount = i == 2 ? 14 : i % 3;
-        c.running = i == 5;
-        if (ps4::decodePngToCpu((art + "/" + std::to_string(i) + ".png").c_str(), images[i]))
-            c.artwork = &images[i];
-        state.cards.push_back(std::move(c));
+    const char* titles[] = {"SuperTuxKart", "Xonotic", "The Battle for Wesnoth", "Mindustry",
+        "Warzone 2100", "Red Eclipse 2", "SuperTux", "Hedgewars", "OpenTTD", "Neverball"};
+    std::vector<ps4::CpuPngImage> art(10);
+    ui::ShelfRenderState s;
+    s.hostName = "Living Room PC";
+    s.connectedControllersMask = 3;
+    auto add = [&](const char* title, const ps4::CpuPngImage* img) {
+        ui::ShelfCard c;
+        c.id = static_cast<ml::ApplicationId>(s.cards.size() + 1);
+        c.title = title;
+        c.artwork = img;
+        s.cards.push_back(c);
+    };
+    add("Desktop", nullptr);
+    for (int i = 0; i < 10; ++i) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%02d.jpg", covers.c_str(), i);
+        add(titles[i], ps4::decodePngToCpu(path, art[i]) ? &art[i] : nullptr);
     }
-    state.library.total = 12;
-    state.library.favorites = 2;
-    state.library.recent = 9;
-    state.selectedIndex = 2;
-    state.cards[2].selected = true;
-    shot(grid, comp, state, out + "/library.ppm");
+    for (int i = 0; i < 10; ++i) add(titles[i], &art[(i + 4) % 10]); // a longer shelf
+    s.cards[3].favorite = true;
+    s.cards[3].playCount = 14;
+    s.cards[1].favorite = true;
+    s.cards[1].playCount = 6;
+    s.cards[6].running = true;
+    s.cards[6].playCount = 3;
+    s.cards[9].playCount = 1;
+    s.library.total = static_cast<int>(s.cards.size());
+    s.library.favorites = 2;
+    s.library.recent = 4;
+    s.library.sort = ml::LibrarySort::Name;
 
-    state.cards[2].selected = false;
-    state.cards.clear();
-    state.selectedIndex = -1;
-    state.library.tab = ml::LibraryTab::Favorites;
-    state.library.favorites = 0;
-    shot(grid, comp, state, out + "/empty.ppm");
+    select(s, 3);
+    shot(shelf, comp, s, out + "/library.ppm");
+
+    select(s, 6);
+    s.sheet.open = true;
+    s.sheet.items = {"Resume", "Add to Favorites", "Quit game on PC", "Close"};
+    s.sheet.selected = 2;
+    shot(shelf, comp, s, out + "/menu.ppm");
+    s.sheet.open = false;
+
+    select(s, 9);
+    s.notice.open = true;
+    s.notice.title = "Living Room PC won't let this PS4 start games";
+    s.notice.lines = {"The PC said: Permission denied.",
+        "On the PC, open https://192.168.0.114:47990, find this PS4 in the client list "
+        "and turn on Launch apps and Quit apps. Then try again."};
+    shot(shelf, comp, s, out + "/notice.ppm");
+    s.notice.open = false;
+
+    select(s, 0);
+    shot(shelf, comp, s, out + "/fallback.ppm");
+
+    ui::HostGridRenderer hosts;
+    hosts.initialize(&fonts);
+    ui::HostGridRenderState h;
+    h.connectedControllersMask = 3;
+    const char* pcs[] = {"Living Room PC", "GeekBox", "Office Laptop"};
+    for (int i = 0; i < 3; ++i) {
+        ui::HostGridCardRenderState c;
+        c.name = pcs[i];
+        c.paired = i < 2;
+        c.availability = i < 2 ? ui::HostGridAvailability::Online : ui::HostGridAvailability::Offline;
+        c.appRunning = i == 0;
+        c.selected = i == 0;
+        h.hosts.push_back(c);
+    }
+    h.selectedIndex = 0;
+    auto save = [&](const std::string& path) {
+        FILE* f = fopen(path.c_str(), "wb");
+        fprintf(f, "P6\n1920 1080\n255\n");
+        for (int i = 0; i < 1920 * 1080; ++i) fwrite(comp.pixels() + i * 4, 1, 3, f);
+        fclose(f);
+    };
+    hosts.renderFull(h, comp);
+    save(out + "/hosts.ppm");
+    hosts.renderFull(ui::HostGridRenderState(), comp);
+    save(out + "/hosts-empty.ppm");
     return 0;
 }

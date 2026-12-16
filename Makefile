@@ -66,9 +66,9 @@ $(PKG_NAME).pkg: pkg.gp4
 pkg.gp4: $(PKG_DIR)/pkg.gp4
 	cp $(PKG_DIR)/pkg.gp4 .
 
-$(PKG_DIR)/pkg.gp4: eboot.bin $(PKG_DIR)/sce_sys/param.sfo $(PKG_DIR)/sce_sys/icon0.png $(PKG_DIR)/sce_sys/about/right.sprx $(LIBMODULES_FULL) $(ASSETS_FULL)
+$(PKG_DIR)/pkg.gp4: eboot.bin $(PKG_DIR)/sce_sys/param.sfo $(PKG_DIR)/sce_sys/icon0.png $(PKG_DIR)/sce_sys/pic1.png $(PKG_DIR)/sce_sys/about/right.sprx $(LIBMODULES_FULL) $(ASSETS_FULL)
 	cp eboot.bin $(PKG_DIR)/
-	cd $(PKG_DIR) && $(TOOLS_DIR)/create-gp4 -out pkg.gp4 --content-id=$(CONTENT_ID) --files "eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/about/right.sprx $(LIBMODULES) $(ASSETS)"
+	cd $(PKG_DIR) && $(TOOLS_DIR)/create-gp4 -out pkg.gp4 --content-id=$(CONTENT_ID) --files "eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic1.png sce_sys/about/right.sprx $(LIBMODULES) $(ASSETS)"
 $(PKG_DIR)/sce_sys/param.sfo: config/config_pkg
 	$(TOOLS_DIR)/PkgTool.Core sfo_new $@
 	$(TOOLS_DIR)/PkgTool.Core sfo_setentry $@ APP_TYPE --type Integer --maxsize 4 --value 1

@@ -41,7 +41,7 @@
 #include "HostGridRenderer.h"  // ui::HostGridRenderState (CPU Host List Grid render snapshot)
 #include "AppListRenderer.h"   // ui::AppListRenderState (CPU App List render snapshot)
 #include "moonlight/GameLibrary.h"
-#include "AppGridRenderer.h"   // ui::AppGridRenderState (CPU App List Grid render snapshot)
+#include "ShelfRenderer.h"     // ui::ShelfRenderState (the library screen)
 #include "PairingRenderer.h"   // ui::PairingRenderState (CPU Pairing render snapshot)
 #include "HelpRenderer.h"      // ui::HelpRenderState (CPU Help render snapshot)
 #include "StreamExitHintRenderer.h"  // ui::StreamExitHintRenderState (CPU exit hint render snapshot)
@@ -74,8 +74,8 @@ class MouseEmulationOverlayRenderer;
 struct MouseEmulationRenderState;
 class HostGridRenderer;
 struct HostGridRenderState;
-class AppGridRenderer;
-struct AppGridRenderState;
+class ShelfRenderer;
+struct ShelfRenderState;
 }
 
 namespace ui {
@@ -614,7 +614,11 @@ public:
     bool buildAppListRenderState(AppListRenderState& out) const;
 
     /// Build the current App List Grid render snapshot.
-    bool buildAppGridRenderState(AppGridRenderState& out) const;
+    bool buildShelfRenderState(ShelfRenderState& out) const;
+
+    /// Show a problem in plain words with what to do; any OK/Back closes it.
+    void showNotice(const std::string& title, const std::vector<std::string>& lines);
+    bool isNoticeOpen() const;
 
     // --- Settings / Modal render snapshots ----------------------------------
 

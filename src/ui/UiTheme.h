@@ -50,75 +50,75 @@ namespace ui {
 namespace UiTheme {
 
 /// Primary text color (near-white). Used by every renderer for default text.
-constexpr uint8_t kTextR = 255;
-constexpr uint8_t kTextG = 255;
-constexpr uint8_t kTextB = 255;
+constexpr uint8_t kTextR = 251;
+constexpr uint8_t kTextG = 244;
+constexpr uint8_t kTextB = 234;
 
 /// Secondary / body text color (light gray). Used by Modal, AddHost, Pairing,
 /// and Boot for explanatory / status text.
-constexpr uint8_t kSecondaryTextR = 235;
-constexpr uint8_t kSecondaryTextG = 235;
-constexpr uint8_t kSecondaryTextB = 235;
+constexpr uint8_t kSecondaryTextR = 214;
+constexpr uint8_t kSecondaryTextG = 204;
+constexpr uint8_t kSecondaryTextB = 222;
 
 /// Disabled / dimmed text color (mid gray). Used by Settings (disabled rows)
 /// and AddHost (on-screen-keyboard note).
 constexpr uint8_t kDisabledTextR = 140;
-constexpr uint8_t kDisabledTextG = 140;
-constexpr uint8_t kDisabledTextB = 140;
+constexpr uint8_t kDisabledTextG = 128;
+constexpr uint8_t kDisabledTextB = 156;
 
 /// Warning / over-recommendation text color (orange). Used by Settings to mark
 /// a value that exceeds the recommended value for the current stream specs
 /// (e.g. a bitrate above the codec's Annex A MaxBR for the resolution/fps).
-constexpr uint8_t kValueWarningR = 255;
-constexpr uint8_t kValueWarningG = 165;
-constexpr uint8_t kValueWarningB = 0;
+constexpr uint8_t kValueWarningR = 243;
+constexpr uint8_t kValueWarningG = 166;
+constexpr uint8_t kValueWarningB = 145;
 
 /// Accent / focus color. Used for focus borders, selection highlights,
 /// and the Pairing PIN display.
-constexpr uint8_t kAccentR = 0xFF;
-constexpr uint8_t kAccentG = 0xFF;
-constexpr uint8_t kAccentB = 0xFF;
+constexpr uint8_t kAccentR = 243;
+constexpr uint8_t kAccentG = 166;
+constexpr uint8_t kAccentB = 145;
 
 /// Selection highlight fill (blue). Used by Settings, Modal, and AddHost for
 /// the selected row / button.
-constexpr uint8_t kSelectionR = 0x33;
-constexpr uint8_t kSelectionG = 0x47;
-constexpr uint8_t kSelectionB = 0x66;
+constexpr uint8_t kSelectionR = 74;
+constexpr uint8_t kSelectionG = 47;
+constexpr uint8_t kSelectionB = 92;
 
 /// Card outline (unfocused) color (dark gray). Used by HostList, HostGrid,
 /// AppList, and AppGrid for the non-focused card border.
-constexpr uint8_t kCardOutlineR = 0x38;
-constexpr uint8_t kCardOutlineG = 0x38;
-constexpr uint8_t kCardOutlineB = 0x42;
+constexpr uint8_t kCardOutlineR = 70;
+constexpr uint8_t kCardOutlineG = 52;
+constexpr uint8_t kCardOutlineB = 96;
 
 /// Focus-card footer fill (dark blue-gray). Used by HostList and AppList for
 /// the focused card's footer background.
-constexpr uint8_t kFooterFillR = 0x15;
-constexpr uint8_t kFooterFillG = 0x4A;
-constexpr uint8_t kFooterFillB = 0x9E;
+constexpr uint8_t kFooterFillR = 58;
+constexpr uint8_t kFooterFillG = 36;
+constexpr uint8_t kFooterFillB = 82;
 
 /// Screen background color (dark blue-gray). Used by HostList, HostGrid,
 /// AppList, AppGrid, and Pairing.
-constexpr uint8_t kBackgroundR = 0x4E;//18;
-constexpr uint8_t kBackgroundG = 0x69;//18;
-constexpr uint8_t kBackgroundB = 0xB9;//24;
+constexpr uint8_t kBackgroundR = 20;//18;
+constexpr uint8_t kBackgroundG = 15;//18;
+constexpr uint8_t kBackgroundB = 42;//24;
 
 /// Panel fill color (dark). Used by Settings, Modal, and AddHost for the
 /// opaque/semi-opaque panel background.
-constexpr uint8_t kPanelFillR = 20;
-constexpr uint8_t kPanelFillG = 20;
-constexpr uint8_t kPanelFillB = 26;
+constexpr uint8_t kPanelFillR = 24;
+constexpr uint8_t kPanelFillG = 18;
+constexpr uint8_t kPanelFillB = 44;
 
 /// Separator line color (gray). Used by Settings, Modal, AddHost, and Pairing
 /// for the horizontal separator under titles / section headers.
-constexpr uint8_t kSeparatorR = 0x1D;
-constexpr uint8_t kSeparatorG = 0x9B;
-constexpr uint8_t kSeparatorB = 0xD2;
+constexpr uint8_t kSeparatorR = 243;
+constexpr uint8_t kSeparatorG = 166;
+constexpr uint8_t kSeparatorB = 145;
 
 /// Panel border color (light gray). Used by Modal and AddHost for the panel
 /// outline.
-constexpr uint8_t kPanelBorderR = 120;
-constexpr uint8_t kPanelBorderG = 120;
+constexpr uint8_t kPanelBorderR = 110;
+constexpr uint8_t kPanelBorderG = 88;
 constexpr uint8_t kPanelBorderB = 140;
 
 /// Full-screen dim layer alpha (translucent black). Used by Settings, Modal,

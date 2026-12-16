@@ -26,7 +26,7 @@
 // Responsibilities:
 //   - Initialize the FreeType library (the FreeType sysmodule is loaded by
 //     SysmoduleManager at process startup).
-//   - Open the embedded Noto Sans font faces (Regular/Bold semantics).
+//   - Open the embedded Fira Sans font faces (Regular/Bold semantics).
 //   - Rasterize ASCII text on the CPU into A8 coverage buffers.
 //   - Blend glyph coverage into a CPU RGBA8 surface.
 //   - Provide text measurement and layout for the compositor.
@@ -86,13 +86,13 @@ public:
 
     /// Selects which opened font set to use for text drawing.
     enum class FontFace : int {
-        Regular      = 0,   ///< Noto Sans Regular (bound at kBodyFontSize).
-        Bold         = 1,   ///< Noto Sans Regular (bound at kBoldFontSize).
-        Boot         = 2,   ///< Noto Sans Regular (bound at kBootFontSize) — Boot fallback.
-        Title        = 3,   ///< Noto Sans Regular (bound at kTitleFontSize) — window titles.
-        BoldSmall    = 4,   ///< Noto Sans Regular (bound at kBoldSmallFontSize) — non-focused card names.
-        RegularSmall = 5,   ///< Noto Sans ExtraLight (bound at kRegularSmallFontSize) — smaller regular text.
-        RegularBold  = 6,   ///< Noto Sans Regular (bound at kBoldFontSize) — body-size bold for emphasized values.
+        Regular      = 0,   ///< Fira Sans (bound at kBodyFontSize).
+        Bold         = 1,   ///< Fira Sans (bound at kBoldFontSize).
+        Boot         = 2,   ///< Fira Sans (bound at kBootFontSize) — Boot fallback.
+        Title        = 3,   ///< Fira Sans (bound at kTitleFontSize) — window titles.
+        BoldSmall    = 4,   ///< Fira Sans (bound at kBoldSmallFontSize) — non-focused card names.
+        RegularSmall = 5,   ///< Fira Sans Regular (bound at kRegularSmallFontSize) — smaller regular text.
+        RegularBold  = 6,   ///< Fira Sans (bound at kBoldFontSize) — body-size bold for emphasized values.
     };
 
     /// Measure the total advance width (including kerning) of an ASCII string
@@ -164,7 +164,7 @@ private:
     /// (FreeType types are confined there).
     void* resolveFontHandle(FontFace face) const;
 
-    /// Open and configure the embedded Noto Sans font faces (Regular/Bold
+    /// Open and configure the embedded Fira Sans font faces (Regular/Bold
     /// semantics) and bind them to the FreeType library. Called by initialize()
     /// so the reusable text path has usable fonts. Returns true on success.
     bool openFonts();
