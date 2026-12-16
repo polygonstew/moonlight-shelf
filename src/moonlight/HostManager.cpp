@@ -668,6 +668,15 @@ std::vector<HostId> HostManager::updateAvailability(uint64_t nowMs) {
 // applyServerInfo
 // ---------------------------------------------------------------------------
 
+void HostManager::setMacAddress(HostId hostId, const std::string& mac) {
+    for (Host& host : m_hosts) {
+        if (host.id == hostId) {
+            host.macAddress = mac;
+            return;
+        }
+    }
+}
+
 void HostManager::applyServerInfo(HostId hostId, const std::string& serverId,
                                   const std::string& serverName,
                                   const std::string& serverVersion, uint16_t httpsPort,

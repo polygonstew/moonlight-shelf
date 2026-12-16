@@ -27,8 +27,11 @@ struct Status {
 };
 
 Status statusOf(const HostGridCardRenderState& c) {
+    if (c.waking) {
+        return {"Waking up...", P.accent};
+    }
     if (c.availability == HostGridAvailability::Offline) {
-        return {"Offline", mix(P.muted, P.ink, 0.35f)};
+        return {c.canWake ? "Asleep" : "Offline", mix(P.muted, P.ink, 0.35f)};
     }
     if (c.availability == HostGridAvailability::Stale) {
         return {"Checking...", P.muted};
@@ -119,6 +122,12 @@ void HostGridRenderer::renderFull(const HostGridRenderState& s, ps4::UiComposito
         }
     }
     drawLegend(s, comp);
+    if (s.sheet.open) {
+        drawMenuSheet(comp, *m_fonts, s.sheetTitle, s.sheet.items, s.sheet.selected);
+    }
+    if (s.notice.open) {
+        drawNoticeCard(comp, *m_fonts, m_atlasImg, s.notice.title, s.notice.lines, s.crossIsAccept);
+    }
 }
 
 void HostGridRenderer::drawCard(const HostGridCardRenderState& card, int x, int y,
@@ -183,8 +192,9 @@ void HostGridRenderer::drawLegend(const HostGridRenderState& s, ps4::UiComposito
     size_t n = 0;
     if (s.selectedIndex >= 0 && s.selectedIndex < static_cast<int>(s.hosts.size())) {
         const HostGridCardRenderState& card = s.hosts[s.selectedIndex];
-        entries[n++] = {acceptIcon(s.crossIsAccept), card.paired ? "Connect" : "Pair"};
-        entries[n++] = {UiAtlasIcon::Triangle, "Remove PC"};
+        entries[n++] = {acceptIcon(s.crossIsAccept),
+                        card.canWake ? "Wake PC" : card.paired ? "Connect" : "Pair"};
+        entries[n++] = {UiAtlasIcon::Triangle, "Options"};
     }
     entries[n++] = {UiAtlasIcon::Square, "Add PC"};
     entries[n++] = {UiAtlasIcon::Options, "Settings"};

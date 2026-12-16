@@ -16,6 +16,7 @@ jobs:
       - name: Unit tests
         run: |
           g++ -std=c++17 -Wall -Isrc tests/library_test.cpp src/moonlight/GameLibrary.cpp -o /tmp/t && /tmp/t
+          g++ -std=c++17 -Wall -Isrc tests/wake_test.cpp src/moonlight/WakeBook.cpp -o /tmp/w && /tmp/w
           docker run --rm -v "$PWD:/src:ro" moonlight-ps4-builder sh -c 'cd /tmp && clang++ -std=c++17 \
             -fsanitize=address,undefined -I/src/tools/preview/stub -I/src/src -I/src/src/ui \
             -idirafter /opt/OpenOrbis/PS4Toolchain/include /src/tests/shelf_ui_test.cpp \

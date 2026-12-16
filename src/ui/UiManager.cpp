@@ -297,6 +297,15 @@ struct UiManager::Impl {
 
     // Shelf overlays: the Triangle game menu and problem notices.
     enum class SheetAction : uint8_t { Play, Favorite, Quit, Close };
+    /// The Triangle menu on the PC screen.
+    enum class PcAction : uint8_t { Connect, Wake, Remove, Close };
+    bool pcSheetOpen = false;
+    int pcSheetSelected = 0;
+    std::vector<ml::HostId> wakingHosts;
+    std::vector<PcAction> pcActions() const;
+    bool canWake(const ml::Host& host) const {
+        return !host.macAddress.empty() && host.availability == ml::HostAvailability::Offline;
+    }
     bool sheetOpen = false;
     int sheetSelected = 0;
     ShelfNotice notice;
@@ -457,6 +466,22 @@ const ml::ApplicationInfo* UiManager::Impl::selectedApp() const {
     return &appListView.applications[selectedAppIndex];
 }
 
+std::vector<UiManager::Impl::PcAction> UiManager::Impl::pcActions() const {
+    std::vector<PcAction> actions;
+    if (selectedHostIndex >= 0 && selectedHostIndex < static_cast<int>(hosts.size())) {
+        const ml::Host& host = hosts[selectedHostIndex];
+        if (host.availability != ml::HostAvailability::Offline) {
+            actions.push_back(PcAction::Connect);
+        }
+        if (!host.macAddress.empty()) {
+            actions.push_back(PcAction::Wake);
+        }
+        actions.push_back(PcAction::Remove);
+    }
+    actions.push_back(PcAction::Close);
+    return actions;
+}
+
 std::vector<UiManager::Impl::SheetAction> UiManager::Impl::sheetActions() const {
     std::vector<SheetAction> actions;
     const ml::ApplicationInfo* app = selectedApp();
@@ -490,6 +515,7 @@ void UiManager::showNotice(const std::string& title,
         return;
     }
     m_impl->sheetOpen = false;
+    m_impl->pcSheetOpen = false;
     m_impl->notice.open = true;
     m_impl->notice.title = title;
     m_impl->notice.lines = lines;
@@ -1021,6 +1047,12 @@ void UiManager::setClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24) {
     m_impl->clockText = formatClock(nowUtc, utcOffsetSeconds, hour24);
 }
 
+void UiManager::setWakingHosts(const std::vector<ml::HostId>& hosts) {
+    if (m_impl) {
+        m_impl->wakingHosts = hosts;
+    }
+}
+
 void UiManager::setTheme(int themeIndex) {
     if (m_impl) {
         m_impl->theme = themeIndex;
@@ -1323,7 +1355,33 @@ bool UiManager::buildHostGridRenderState(HostGridRenderState& out) const {
             (host.availability == ml::HostAvailability::Online ||
              host.availability == ml::HostAvailability::ManuallyAdded);
         card.selected = (static_cast<int>(i) == m_impl->selectedHostIndex);
+        card.canWake = m_impl->canWake(host);
+        card.waking = card.canWake &&
+                      std::find(m_impl->wakingHosts.begin(), m_impl->wakingHosts.end(), host.id) !=
+                          m_impl->wakingHosts.end();
         state.hosts.push_back(std::move(card));
+    }
+
+    state.notice = m_impl->notice;
+    if (m_impl->pcSheetOpen) {
+        state.sheet.open = true;
+        if (m_impl->selectedHostIndex >= 0 &&
+            m_impl->selectedHostIndex < static_cast<int>(m_impl->hosts.size())) {
+            state.sheetTitle = m_impl->hosts[m_impl->selectedHostIndex].displayName;
+        }
+        state.sheet.selected = m_impl->pcSheetSelected;
+        const bool paired = m_impl->selectedHostIndex >= 0 &&
+                            m_impl->selectedHostIndex < static_cast<int>(m_impl->hosts.size()) &&
+                            m_impl->hosts[m_impl->selectedHostIndex].pairingState ==
+                                ml::HostPairingState::Paired;
+        for (Impl::PcAction a : m_impl->pcActions()) {
+            switch (a) {
+            case Impl::PcAction::Connect: state.sheet.items.push_back(paired ? "Connect" : "Pair"); break;
+            case Impl::PcAction::Wake:    state.sheet.items.push_back("Wake PC"); break;
+            case Impl::PcAction::Remove:  state.sheet.items.push_back("Remove PC"); break;
+            case Impl::PcAction::Close:   state.sheet.items.push_back("Close"); break;
+            }
+        }
     }
 
     out = std::move(state);
@@ -2485,6 +2543,65 @@ void UiManager::processInput(const UiInput& input) {
     if (m_impl->screen == UiScreen::HostList) {
         const int itemCount = static_cast<int>(m_impl->hosts.size());
 
+        // A problem notice takes all input until it is dismissed.
+        if (m_impl->notice.open) {
+            if (input.acceptPressed || input.backPressed) {
+                m_impl->notice = ShelfNotice();
+                m_impl->pendingSoundIntent = UiSoundIntent::Back;
+            }
+            return;
+        }
+
+        // The Triangle PC menu takes every press while it is open.
+        if (m_impl->pcSheetOpen) {
+            const std::vector<Impl::PcAction> actions = m_impl->pcActions();
+            const int n = static_cast<int>(actions.size());
+            int sel = std::min(m_impl->pcSheetSelected, n - 1);
+            if (input.upPressed && sel > 0) {
+                --sel;
+                m_impl->pendingSoundIntent = UiSoundIntent::Cursor;
+            }
+            if (input.downPressed && sel + 1 < n) {
+                ++sel;
+                m_impl->pendingSoundIntent = UiSoundIntent::Cursor;
+            }
+            m_impl->pcSheetSelected = sel;
+            if (input.backPressed || input.trianglePressed) {
+                m_impl->pcSheetOpen = false;
+                m_impl->pendingSoundIntent = UiSoundIntent::Back;
+                return;
+            }
+            if (!input.acceptPressed) {
+                return;
+            }
+            m_impl->pcSheetOpen = false;
+            if (m_impl->selectedHostIndex < 0 || m_impl->selectedHostIndex >= itemCount) {
+                return;
+            }
+            const ml::Host& host = m_impl->hosts[m_impl->selectedHostIndex];
+            switch (actions[sel]) {
+            case Impl::PcAction::Connect:
+                m_impl->pendingIntent = UiIntent(UiIntentType::ActivateHost, host.id);
+                m_impl->pendingSoundIntent = UiSoundIntent::Accept;
+                break;
+            case Impl::PcAction::Wake:
+                m_impl->pendingIntent = UiIntent(UiIntentType::WakeHost, host.id);
+                m_impl->pendingSoundIntent = UiSoundIntent::Accept;
+                break;
+            case Impl::PcAction::Remove:
+                m_impl->deleteConfirmOpen = true;
+                m_impl->deleteConfirmYes = false;
+                m_impl->deleteConfirmHostId = host.id;
+                m_impl->deleteConfirmHostName = host.displayName;
+                m_impl->pendingSoundIntent = UiSoundIntent::Accept;
+                break;
+            case Impl::PcAction::Close:
+                m_impl->pendingSoundIntent = UiSoundIntent::Back;
+                break;
+            }
+            return;
+        }
+
         // --- Global actions (do not require a selected host) ----------------
         // These must work even when the list is empty (e.g. a fresh install
         // with no persisted paired hosts and no mDNS hosts), so the user can
@@ -2584,20 +2701,20 @@ void UiManager::processInput(const UiInput& input) {
         if (input.acceptPressed &&
             m_impl->selectedHostIndex >= 0 &&
             m_impl->selectedHostIndex < itemCount) {
+            // A sleeping PC whose address we know: X wakes it.
+            const ml::Host& host = m_impl->hosts[m_impl->selectedHostIndex];
             m_impl->pendingIntent = UiIntent(
-                UiIntentType::ActivateHost,
-                m_impl->hosts[m_impl->selectedHostIndex].id);
+                m_impl->canWake(host) ? UiIntentType::WakeHost : UiIntentType::ActivateHost,
+                host.id);
             m_impl->pendingSoundIntent = UiSoundIntent::Accept;
         }
 
         if (input.trianglePressed &&
             m_impl->selectedHostIndex >= 0 &&
             m_impl->selectedHostIndex < itemCount) {
-            const ml::Host& host = m_impl->hosts[m_impl->selectedHostIndex];
-            m_impl->deleteConfirmOpen = true;
-            m_impl->deleteConfirmYes = false;
-            m_impl->deleteConfirmHostId = host.id;
-            m_impl->deleteConfirmHostName = host.displayName;
+            m_impl->pcSheetOpen = true;
+            m_impl->pcSheetSelected = 0;
+            m_impl->pendingSoundIntent = UiSoundIntent::SettingsOpen;
             return;
         }
     }

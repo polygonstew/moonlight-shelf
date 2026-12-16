@@ -158,5 +158,65 @@ int main() {
     assert(s.cards.empty() && s.selectedIndex == -1 && s.library.favorites == 0);
     PRESS(trianglePressed); // nothing to open a menu for
     assert(!state().sheet.open);
+
+    // ---- The PC screen: X wakes a sleeping PC, Triangle opens the PC menu.
+    ApplicationListView idle;
+    idle.state = ml::ApplicationCatalogState::Idle;
+    ui_.setApplicationListView(idle);
+    assert(ui_.currentScreen() == UiScreen::HostList);
+    std::vector<ml::Host> pcs(2, ml::Host());
+    pcs[0].id = 1;
+    pcs[0].displayName = "Living Room PC";
+    pcs[0].availability = ml::HostAvailability::Online;
+    pcs[0].pairingState = ml::HostPairingState::Paired;
+    pcs[1].id = 2;
+    pcs[1].displayName = "GeekBox";
+    pcs[1].availability = ml::HostAvailability::Offline;
+    pcs[1].pairingState = ml::HostPairingState::Paired;
+    pcs[1].macAddress = "aa:bb:cc:dd:ee:ff";
+    ui_.setHosts(pcs);
+    auto hosts = [] {
+        HostGridRenderState h;
+        assert(ui_.buildHostGridRenderState(h));
+        return h;
+    };
+    HostGridRenderState h = hosts();
+    assert(h.hosts.size() == 2 && !h.hosts[0].canWake && h.hosts[1].canWake);
+    PRESS(rightPressed);
+    assert(hosts().selectedIndex == 1);
+    PRESS(acceptPressed);
+    UiIntent wake;
+    assert(ui_.pollIntent(wake) && wake.type == UiIntentType::WakeHost && wake.hostId == 2);
+    ui_.setWakingHosts({2});
+    assert(hosts().hosts[1].waking);
+
+    PRESS(trianglePressed);
+    h = hosts();
+    assert(h.sheet.open && h.sheetTitle == "GeekBox");
+    assert(h.sheet.items.size() == 3 && h.sheet.items[0] == "Wake PC" &&
+           h.sheet.items[1] == "Remove PC" && h.sheet.items[2] == "Close");
+    PRESS(downPressed);
+    PRESS(acceptPressed); // Remove PC -> the usual "are you sure" box
+    assert(!hosts().sheet.open && ui_.isDeleteConfirmOpen());
+    PRESS(backPressed);
+    assert(!ui_.isDeleteConfirmOpen());
+    while (ui_.pollIntent(wake)) {
+    }
+
+    PRESS(leftPressed);
+    PRESS(trianglePressed);
+    h = hosts();
+    assert(h.sheet.items.size() == 3 && h.sheet.items[0] == "Connect" &&
+           h.sheet.items[1] == "Remove PC");
+    PRESS(acceptPressed);
+    assert(ui_.pollIntent(wake) && wake.type == UiIntentType::ActivateHost && wake.hostId == 1);
+
+    // A notice shows (and is dismissed) on the PC screen too.
+    ui_.showNotice("Can't wake this PC yet", {"Turn it on by hand once."});
+    assert(hosts().notice.open);
+    PRESS(rightPressed); // swallowed
+    assert(hosts().selectedIndex == 0);
+    PRESS(acceptPressed);
+    assert(!hosts().notice.open);
     puts("shelf ui: ok");
 }

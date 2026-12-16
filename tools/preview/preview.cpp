@@ -104,14 +104,16 @@ int main(int argc, char** argv) {
     ui::HostGridRenderState h;
     h.connectedControllersMask = 3;
     h.clock = "9:41 PM";
-    const char* pcs[] = {"Living Room PC", "GeekBox", "Office Laptop"};
-    for (int i = 0; i < 3; ++i) {
+    const char* pcs[] = {"Living Room PC", "GeekBox", "Den PC", "Office Laptop"};
+    for (int i = 0; i < 4; ++i) {
         ui::HostGridCardRenderState c;
         c.name = pcs[i];
-        c.paired = i < 2;
+        c.paired = i < 3;
         c.availability = i < 2 ? ui::HostGridAvailability::Online : ui::HostGridAvailability::Offline;
         c.appRunning = i == 0;
         c.selected = i == 0;
+        c.canWake = i == 2;
+        c.waking = false;
         h.hosts.push_back(c);
     }
     h.selectedIndex = 0;
@@ -123,6 +125,17 @@ int main(int argc, char** argv) {
     };
     hosts.renderFull(h, comp);
     save(out + "/hosts.ppm");
+    // The sleeping PC focused, waking, with its Triangle menu open.
+    h.hosts[0].selected = false;
+    h.hosts[2].selected = true;
+    h.hosts[2].waking = true;
+    h.selectedIndex = 2;
+    h.sheet.open = true;
+    h.sheet.items = {"Wake PC", "Remove PC", "Close"};
+    h.sheetTitle = "Den PC";
+    hosts.renderFull(h, comp);
+    save(out + "/hosts-menu.ppm");
+    h = ui::HostGridRenderState();
     hosts.renderFull(ui::HostGridRenderState(), comp);
     save(out + "/hosts-empty.ppm");
     return 0;

@@ -51,10 +51,13 @@ struct HostGridRenderState {
     int theme = 0;                        ///< shelf::themeInfo index.
     std::string clock;                    ///< "9:41 PM"; empty hides the clock.
     ShelfSheet sheet;                     ///< The Triangle PC menu.
+    ShelfNotice notice;                   ///< A problem notice (e.g. can't wake).
+    std::string sheetTitle;               ///< The PC's name, over its menu.
 
     bool operator==(const HostGridRenderState& o) const {
         return hosts == o.hosts && selectedIndex == o.selectedIndex && theme == o.theme &&
-               clock == o.clock && sheet == o.sheet &&
+               clock == o.clock && sheet == o.sheet && notice == o.notice &&
+               sheetTitle == o.sheetTitle &&
                crossIsAccept == o.crossIsAccept &&
                connectedControllersMask == o.connectedControllersMask;
     }

@@ -131,6 +131,7 @@ struct Host {
     uint16_t         httpsPort = 0;           ///< HTTPS port (HttpsPort, fallback 47984).
     bool             serverReportsPaired = false;  ///< Factual server-reported pairing status.
     uint32_t         currentGame = 0;         ///< App ID of the currently running app (0 = none).
+    std::string      macAddress;              ///< "aa:bb:cc:dd:ee:ff" from serverinfo, for Wake-on-LAN (may be empty).
     int              serverCodecModeSupport = 0;  ///< ServerCodecModeSupport (codec capability mask).
     ServerInfoQueryState serverInfoState = ServerInfoQueryState::NotQueried;
     HostPairingState pairingState = HostPairingState::Unknown;
@@ -255,6 +256,9 @@ public:
     /// `serverName` is Sunshine's configured display name (presentation
     /// metadata only). When non-empty it becomes the authoritative UI-facing
     /// `displayName`; otherwise the existing discovery fallback is preserved.
+    /// Remember the PC's network card address so it can be woken while off.
+    void setMacAddress(HostId hostId, const std::string& mac);
+
     void applyServerInfo(HostId hostId, const std::string& serverId,
                          const std::string& serverName,
                          const std::string& serverVersion, uint16_t httpsPort,

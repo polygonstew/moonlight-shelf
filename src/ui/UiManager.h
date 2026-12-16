@@ -307,7 +307,8 @@ enum class UiIntentType : uint8_t {
     RequestResetMoonlight,
     RequestUpdateNow,
     CancelUpdate,
-    CheckForUpdates
+    CheckForUpdates,
+    WakeHost ///< Send Wake-on-LAN to hostId.
 };
 
 /// A user intent emitted by UiManager and consumed by MoonlightApp.
@@ -593,6 +594,9 @@ public:
     /// and whether to show 24-hour time. Call every frame; the screens only
     /// redraw when the shown minute changes.
     void setClock(int64_t nowUtc, int utcOffsetSeconds, bool hour24);
+
+    /// PCs a wake packet was sent to recently; their cards say "Waking up...".
+    void setWakingHosts(const std::vector<ml::HostId>& hosts);
 
     /// Returns the current presentation style.
     ml::PresentationStyle presentationStyle() const;

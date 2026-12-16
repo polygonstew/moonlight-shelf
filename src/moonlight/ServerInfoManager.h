@@ -116,6 +116,7 @@ struct ServerInfo {
     uint16_t    httpsPort;       ///< HttpsPort (fallback 47984).
     uint32_t    currentGame;     ///< App ID of the currently running app (0 = none).
     int         serverCodecModeSupport = 0;  ///< ServerCodecModeSupport (codec capability mask).
+    std::string mac;             ///< <mac> as sent (may be empty or all zeros).
 };
 
 // ---------------------------------------------------------------------------

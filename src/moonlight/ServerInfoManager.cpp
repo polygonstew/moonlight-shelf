@@ -264,6 +264,12 @@ bool parseServerInfo(const std::vector<uint8_t>& body, ServerInfo& outInfo) {
         return false;
     }
 
+    // mac is optional: it lets a sleeping PC be woken later (Wake-on-LAN).
+    std::string macText;
+    if (extractXmlTag(body.data(), body.size(), "mac", macText) && macText.size() <= 32) {
+        outInfo.mac = macText;
+    }
+
     // hostname is useful for display.
     extractXmlTag(body.data(), body.size(), "hostname", hostname);
     if (hostname.size() > kMaxServerNameLen) {

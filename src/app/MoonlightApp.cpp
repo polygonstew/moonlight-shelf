@@ -77,6 +77,7 @@
 #include "ui/AppListRenderer.h"
 #include "ui/ShelfRenderer.h"
 #include "ui/ShelfThemes.h"
+#include "platform/ps4/WakeSender.h"
 #include "ui/SettingsRenderer.h"
 #include "ui/ModalRenderer.h"
 #include "ui/AddHostRenderer.h"
@@ -103,6 +104,8 @@
 /// Surface dimensions (must match the compositor and framebuffer).
 static constexpr uint32_t kWidth  = 1920;
 static constexpr uint32_t kHeight = 1080;
+/// Wake-on-LAN addresses, one PC per line (see ml::WakeBook).
+static const char* const kWakeBookPath = "/data/moonlight-shelf/macs.txt";
 
 /// Fallback background color used if the production background image fails to
 /// decode (dark blue-gray).
@@ -756,6 +759,7 @@ AppResult MoonlightApp::initialize() {
     //       hosts appear in the Host List even when offline. Discovery later
     //       reconciles these entries to Online via the existing serviceFqdn
     //       correlation.
+    m_wakeBook.load(kWakeBookPath);
     restoreTrustedHosts();
 
     // 13. Start the DiscoveryManager (mDNS worker thread).
@@ -1500,6 +1504,8 @@ void MoonlightApp::processAsyncResults(uint64_t nowMs) {
                     siUpdate.info.serverReportsPaired,
                     siUpdate.info.currentGame,
                     siUpdate.info.serverCodecModeSupport);
+                rememberWakeAddress(siUpdate.hostId, siUpdate.info.serverId,
+                                    siUpdate.info.mac);
 
                 // A successful serverinfo request is valid evidence the host
                 // is reachable. This is the fallback reachability confirmation
@@ -1890,6 +1896,17 @@ void MoonlightApp::update(float deltaTime) {
                    m_clock24h ? "24-hour" : "12-hour");
         }
         m_ui->setClock(static_cast<int64_t>(time(nullptr)), m_utcOffsetSeconds, m_clock24h);
+        // "Waking up..." lasts 90 s after a wake packet, or until the PC answers.
+        {
+            const uint64_t nowMs = sceKernelGetProcessTime() / 1000;
+            std::vector<ml::HostId> waking;
+            for (const auto& w : m_wakeSent) {
+                if (nowMs - w.second < 90000) {
+                    waking.push_back(w.first);
+                }
+            }
+            m_ui->setWakingHosts(waking);
+        }
 
         ui::UiInput uiInput;
         if (m_input && m_input->isInitialized()) {
@@ -3670,6 +3687,10 @@ void MoonlightApp::handleUiIntent(const ui::UiIntent& intent) {
         if (m_ui) {
             m_ui->closeUpdateModal();
         }
+        break;
+    case ui::UiIntentType::WakeHost:
+        diagPrint("[app] intent: WakeHost");
+        wakeHost(intent.hostId);
         break;
     case ui::UiIntentType::CheckForUpdates:
         diagPrint("[app] intent: CheckForUpdates");
@@ -6438,6 +6459,12 @@ void MoonlightApp::updateUiHostSnapshot() {
     } else {
         uiHosts = allHosts;
     }
+    // Addresses learned on an earlier run, so a PC that is off can be woken.
+    for (ml::Host& h : uiHosts) {
+        if (h.macAddress.empty() && !h.serverId.empty()) {
+            h.macAddress = m_wakeBook.macFor(h.serverId);
+        }
+    }
 
     bool snapshotChanged = !m_lastUiHostsValid ||
                            uiHosts.size() != m_lastUiHosts.size();
@@ -6452,6 +6479,7 @@ void MoonlightApp::updateUiHostSnapshot() {
                 a.currentGame != b.currentGame ||
                 a.serverId != b.serverId ||
                 a.serverVersion != b.serverVersion ||
+                a.macAddress != b.macAddress ||
                 a.httpsPort != b.httpsPort ||
                 a.port != b.port) {
                 snapshotChanged = true;
@@ -6880,6 +6908,64 @@ int MoonlightApp::addHostDirtyRects(const ui::AddHostRenderState& prev,
 /// locally-trusted host. When discovery later finds the same host, the
 /// existing entry is reconciled to Online via the existing serviceFqdn
 /// correlation (no duplicate card).
+void MoonlightApp::rememberWakeAddress(ml::HostId hostId, const std::string& serverId,
+                                       const std::string& mac) {
+    const std::string norm = ml::normalizeMacAddress(mac);
+    if (norm.empty() || !m_hostManager) {
+        return;
+    }
+    m_hostManager->setMacAddress(hostId, norm);
+    const ml::Host* host = m_hostManager->findHost(hostId);
+    const std::string ip = host && !host->ipv4Addresses.empty() ? host->ipv4Addresses[0] : std::string();
+    if (m_wakeBook.remember(serverId, norm, ip)) {
+        m_wakeBook.save(kWakeBookPath);
+        char buf[160];
+        snprintf(buf, sizeof(buf), "[wake] remembered %s for server %s", norm.c_str(), serverId.c_str());
+        diagPrint(buf);
+    }
+}
+
+void MoonlightApp::wakeHost(ml::HostId hostId) {
+    const ml::Host* host = m_hostManager ? m_hostManager->findHost(hostId) : nullptr;
+    if (!host) {
+        return;
+    }
+    const ml::WakeEntry* entry = m_wakeBook.find(host->serverId);
+    const std::string mac = !host->macAddress.empty() ? host->macAddress
+                            : entry                   ? entry->mac
+                                                      : std::string();
+    std::string ip = entry ? entry->lastIp : std::string();
+    if (ip.empty() || ip == "-") {
+        ip = host->ipv4Addresses.empty() ? std::string() : host->ipv4Addresses[0];
+    }
+    if (mac.empty()) {
+        if (m_ui) {
+            m_ui->showNotice("Can't wake this PC yet",
+                             {"Moonlight Shelf learns a PC's network address the first time it "
+                              "connects. Turn the PC on by hand once and open it here; after "
+                              "that, X wakes it from sleep.",
+                              "The PC also needs Wake-on-LAN turned on in its BIOS and network "
+                              "card settings."});
+        }
+        return;
+    }
+    const int sent = ps4::sendWakeOnLan(mac, ip);
+    const uint64_t nowMs = sceKernelGetProcessTime() / 1000;
+    m_wakeSent.erase(std::remove_if(m_wakeSent.begin(), m_wakeSent.end(),
+                                    [&](const std::pair<ml::HostId, uint64_t>& w) {
+                                        return w.first == hostId;
+                                    }),
+                     m_wakeSent.end());
+    if (sent > 0) {
+        m_wakeSent.push_back({hostId, nowMs});
+        m_pairedHostProbeNextUs = 0; // look for it again right away
+    } else if (m_ui) {
+        m_ui->showNotice("The wake signal didn't go out",
+                         {"The PS4 couldn't send on the network just now. Check that it is "
+                          "connected, then try again."});
+    }
+}
+
 void MoonlightApp::restoreTrustedHosts() {
     if (!m_pairingManager || !m_hostManager) {
         diagPrint("[app] trusted-host restoration skipped: managers unavailable");

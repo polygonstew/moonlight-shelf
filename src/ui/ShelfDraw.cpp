@@ -272,6 +272,49 @@ void focusRing(ps4::UiCompositor& comp, const Clip& clip, int x, int y, int w, i
     fillRound(comp, clip, x - 4, y - 4, w + 8, h + 8, radius + 4, P.ink, 255);
 }
 
+void drawNoticeCard(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::CpuImage& atlas,
+                    const std::string& title, const std::vector<std::string>& lines,
+                    bool crossIsAccept) {
+    comp.fillRect(0, 0, 1920, 1080, P.ink.r, P.ink.g, P.ink.b, 170);
+    const int w = 1040;
+    float tb = 0.0f, rb = 0.0f;
+    const float titleH = faceHeight(f, Face::Title, tb);
+    const float lineH = faceHeight(f, Face::Regular, rb);
+    const std::vector<std::string> titleLines = wrap(f, Face::Title, title, w - 120.0f, 2);
+    std::vector<std::string> body;
+    for (const std::string& para : lines) {
+        for (const std::string& l : wrap(f, Face::Regular, para, w - 120.0f, 4)) {
+            body.push_back(l);
+        }
+        body.push_back(""); // paragraph gap
+    }
+    if (!body.empty()) {
+        body.pop_back();
+    }
+    const int h = static_cast<int>(70 + titleLines.size() * titleH + 30 +
+                                   body.size() * lineH * 1.15f + 120);
+    const int x = (1920 - w) / 2, y = (1080 - h) / 2;
+    fillRound(comp, kScreen, x - 2, y - 2, w + 4, h + 4, 30, mix(P.muted, P.panel, 0.4f), 160);
+    fillRound(comp, kScreen, x, y, w, h, 28, P.panel, 250);
+    fillRound(comp, kScreen, x + 60, y + 44, 64, 6, 3, P.accent, 255);
+
+    float ty = y + 70 + tb;
+    for (const std::string& l : titleLines) {
+        text(comp, Face::Title, l, x + 60, ty, P.text);
+        ty += titleH;
+    }
+    ty += 24;
+    for (const std::string& l : body) {
+        if (!l.empty()) {
+            text(comp, Face::Regular, l, x + 60, ty, P.muted);
+        }
+        ty += l.empty() ? lineH * 0.6f : lineH * 1.15f;
+    }
+    const int iconY = y + h - 76;
+    drawAtlasIcon(comp, atlas, acceptIcon(crossIsAccept), ps4::Rect{x + 60, iconY, 40, 40});
+    text(comp, Face::Regular, "OK", x + 112, iconY + 20 - lineH / 2 + rb, P.text);
+}
+
 float drawCorner(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::CpuImage& controllerImg,
                  uint8_t controllerMask, const std::string& clock) {
     float x = 1920.0f - kMargin;

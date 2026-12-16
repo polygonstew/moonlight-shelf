@@ -48,6 +48,7 @@
 #include "moonlight/HostManager.h"   // ml::HostId, ml::Host
 #include "moonlight/ServerInfoManager.h"  // ml::ServerInfoTarget
 #include "moonlight/PairingStore.h"  // ml::ClientIdentity, ml::TrustedHost
+#include "moonlight/WakeBook.h"      // ml::WakeBook (Wake-on-LAN addresses)
 #include "moonlight/PairingManager.h"  // ml::PairingManager, ml::PairingTarget, ml::PairingUpdate
 #include "moonlight/ApplicationCatalog.h"  // ml::ApplicationCatalog, ml::ApplicationInfo, ml::ApplicationCatalogState, ml::ApplicationCatalogUpdate
 #include "moonlight/AppArtworkManager.h"  // ml::AppArtworkManager, ml::AppArtworkResult, ml::AppArtworkTarget
@@ -311,6 +312,12 @@ private:
     /// CPU App List Grid renderer. Owned by MoonlightApp. Renders the App List
     /// Grid presentation mode fed by the real ApplicationCatalog.
     std::unique_ptr<ui::ShelfRenderer> m_appGridRenderer;
+    /// Wake-on-LAN: each PC's network card address, by server id.
+    ml::WakeBook m_wakeBook;
+    /// Hosts a wake packet went to, with when (process ms).
+    std::vector<std::pair<ml::HostId, uint64_t>> m_wakeSent;
+    void rememberWakeAddress(ml::HostId hostId, const std::string& serverId, const std::string& mac);
+    void wakeHost(ml::HostId hostId);
     bool m_clockParamsRead = false; ///< Time zone / format read from the PS4 once.
     int  m_utcOffsetSeconds = 0;
     bool m_clock24h = false;

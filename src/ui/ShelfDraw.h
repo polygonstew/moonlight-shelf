@@ -87,6 +87,10 @@ std::vector<std::string> wrap(ps4::FontRasterizer& fonts, Face face, const std::
                               float maxW, int maxLines);
 void text(ps4::UiCompositor& comp, Face face, const std::string& s, float x, float baseline,
           Rgb c);
+/// A problem notice: dimmed screen, a card with a title, paragraphs and "OK".
+void drawNoticeCard(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::CpuImage& atlas,
+                    const std::string& title, const std::vector<std::string>& lines,
+                    bool crossIsAccept);
 /// Top-right corner: the clock at the right margin, the connected
 /// controllers before it. Returns the x where the corner begins.
 float drawCorner(ps4::UiCompositor& comp, ps4::FontRasterizer& f, const ps4::CpuImage& controllerImg,
