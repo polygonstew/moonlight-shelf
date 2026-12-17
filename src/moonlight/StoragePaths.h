@@ -19,7 +19,7 @@
 //
 // Centralizes the filesystem paths used for persistent application data on the
 // PlayStation 4 hard drive under /data/. Moonlight MP uses its own dedicated
-// directory (/data/moonlight-shelf/) to prevent collisions with the original
+// directory (/data/moonlight-mini/) to prevent collisions with the original
 // Moonlight DX installation (/data/moonlight/).
 // =============================================================================
 
@@ -30,17 +30,17 @@ namespace ml {
 namespace storage {
 
 /// Primary writable data directory for Moonlight MP.
-constexpr const char* kStorageDir = "/data/moonlight-shelf";
+constexpr const char* kStorageDir = "/data/moonlight-mini";
 
 /// Legacy data directory used by the original Moonlight DX.
 constexpr const char* kLegacyStorageDir = "/data/moonlight-mp";
 
 /// Full paths for Moonlight MP persistent data.
-constexpr const char* kIdentityFilePath = "/data/moonlight-shelf/identity.bin";
-constexpr const char* kTrustedHostsFilePath = "/data/moonlight-shelf/trusted_hosts.bin";
-constexpr const char* kSettingsFilePath = "/data/moonlight-shelf/settings.ini";
-constexpr const char* kSettingsTempPath = "/data/moonlight-shelf/settings.tmp";
-constexpr const char* kArtworkRootDir = "/data/moonlight-shelf/artwork";
+constexpr const char* kIdentityFilePath = "/data/moonlight-mini/identity.bin";
+constexpr const char* kTrustedHostsFilePath = "/data/moonlight-mini/trusted_hosts.bin";
+constexpr const char* kSettingsFilePath = "/data/moonlight-mini/settings.ini";
+constexpr const char* kSettingsTempPath = "/data/moonlight-mini/settings.tmp";
+constexpr const char* kArtworkRootDir = "/data/moonlight-mini/artwork";
 
 /// Legacy paths for migration import.
 constexpr const char* kLegacyIdentityFilePath = "/data/moonlight-mp/identity.bin";

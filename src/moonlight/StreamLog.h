@@ -10,7 +10,7 @@
 namespace ml {
 
 inline void appendStreamLog(const char* msg) {
-    const char* path = "/data/moonlight-shelf/stream.log";
+    const char* path = "/data/moonlight-mini/stream.log";
     FILE* f = fopen(path, "a");
     if (f && ftell(f) > 256 * 1024) { // start over rather than grow forever
         fclose(f);

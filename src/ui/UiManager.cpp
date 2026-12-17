@@ -440,7 +440,7 @@ UiManager::~UiManager() {
 // Initialization
 // ---------------------------------------------------------------------------
 
-static const char* const kLibraryPath = "/data/moonlight-shelf/library.txt";
+static const char* const kLibraryPath = "/data/moonlight-mini/library.txt";
 
 void UiManager::Impl::rebuildAppView() {
     appListView.applications = library.view(appListView.hostKey, allApps,

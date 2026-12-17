@@ -106,7 +106,7 @@
 static constexpr uint32_t kWidth  = 1920;
 static constexpr uint32_t kHeight = 1080;
 /// Wake-on-LAN addresses, one PC per line (see ml::WakeBook).
-static const char* const kWakeBookPath = "/data/moonlight-shelf/macs.txt";
+static const char* const kWakeBookPath = "/data/moonlight-mini/macs.txt";
 
 /// Fallback background color used if the production background image fails to
 /// decode (dark blue-gray).
@@ -3959,9 +3959,9 @@ void MoonlightApp::handleDeleteHost(ml::HostId hostId) {
 ///   5. Clear the runtime host registry, runtime artwork, and catalog state.
 ///   6. Return the UI to the Host List.
 ///
-/// Only the targeted files/directories under /data/moonlight-shelf/ are touched:
+/// Only the targeted files/directories under /data/moonlight-mini/ are touched:
 /// trusted_hosts.bin, the artwork/ directory, identity.bin, and settings.ini.
-/// /data/ and /data/moonlight-shelf/ themselves are left intact.
+/// /data/ and /data/moonlight-mini/ themselves are left intact.
 void MoonlightApp::handleResetMoonlight() {
     diagPrint("[reset] persistent-storage reset requested");
 
@@ -3971,7 +3971,7 @@ void MoonlightApp::handleResetMoonlight() {
     }
 
     // --- 2. Delete the AppArtwork cache directory. --------------------------
-    // Only /data/moonlight-shelf/artwork is removed; it is recreated automatically
+    // Only /data/moonlight-mini/artwork is removed; it is recreated automatically
     // when new artwork is fetched.
     if (m_appArtworkManager) {
         m_appArtworkManager->clearAllCache();
